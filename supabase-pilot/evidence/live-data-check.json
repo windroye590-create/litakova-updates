@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-28",
+  "projectId": "htzcazedeekoleakdvfq",
+  "beforeDemoReset": {
+    "acceptedResults": 204,
+    "uniqueUserTests": 204,
+    "questionsGraded": 25200,
+    "minimumExpectedScore": 100,
+    "databaseBytes": 17897139
+  },
+  "demoReset": {
+    "username": "pilot-cadet",
+    "remainingResults": 0,
+    "remainingAttempts": 0,
+    "scope": "Only this generated synthetic account in the private pilot schema. No production Google data or Razom project was accessed."
+  }
+}
