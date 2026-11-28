@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-28",
+  "file": "Litakova-Supabase-Pilot.exe",
+  "bytes": 3177579,
+  "sha256": "4b0aef54985d863f6bee2eee04600286c6ea50cee9535d5c2fab09fa19364821",
+  "liveProjectConfigured": false,
+  "checks": [
+    "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",
+    "embedded web assets match the generated client",
+    "separate port 18757 and profile LitakovaSupabasePilot",
+    "fixed Supabase HTTPS backend; Google relay absent",
+    "stable update downloader and installer absent"
+  ]
+}

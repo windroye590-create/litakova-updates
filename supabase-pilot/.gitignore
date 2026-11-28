@@ -1,0 +1,5 @@
+build/
+.private/
+evidence/*.png
+evidence/*.webm
+evidence/*-raw.json

@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-28T18:14:37.933Z",
+  "backend": "local PostgreSQL 17 using the deployment schema",
+  "checks": [
+    "Anon/authenticated cannot invoke the privileged RPC or read private tables",
+    "Unknown answers, duplicate choices and out-of-range indices never persist",
+    "A server deadline excludes late answers and ignores the client’s claimed elapsed time",
+    "Two correct choices require the exact set; client flags cannot change the grade",
+    "Expired sessions cannot retrieve the vault key or authorize native migration"
+  ]
+}
