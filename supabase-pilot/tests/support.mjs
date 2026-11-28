@@ -11,7 +11,7 @@ globalThis.crypto??=webcrypto;
 export const uuid=randomUUID;
 export {C};
 export function transport(){
- const configFile=path.join(root,'.private/project.json');
+ const configFile=fs.existsSync(path.join(root,'.private/project.json'))?path.join(root,'.private/project.json'):path.join(root,'project.json');
  let closed=false,bridge=null;const requests=[];
  let send;
  if(process.env.PILOT_LIVE==='1'){

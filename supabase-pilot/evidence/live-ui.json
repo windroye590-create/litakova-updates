@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-28T18:58:17.647Z",
+  "backend": "Supabase Edge + PostgreSQL",
+  "latencyComparableToProduction": true,
+  "checks": [
+    "The real pilot app logs in and opens an encrypted protocol-2 vault",
+    "One start RPC displays question one; all 50 real answer selections persist",
+    "Offline finish retains the complete work; reconnect uploads it once",
+    "The server exam starts through the same current application controller",
+    "Losing the committed finish reply keeps the attempt; retry restores the same result",
+    "A cold page reload restores the private account and accepted results"
+  ],
+  "timings": [
+    {
+      "action": "start",
+      "test": "pilot-training-50",
+      "ms": 337,
+      "rpc": [
+        "/api/tests/pilot-training-50/start"
+      ]
+    },
+    {
+      "action": "finish after reconnect",
+      "test": "pilot-training-50",
+      "ms": 558
+    },
+    {
+      "action": "start",
+      "test": "pilot-exam-50",
+      "ms": 839,
+      "rpc": [
+        "/api/exam-session/start"
+      ]
+    },
+    {
+      "action": "finish retry after lost acknowledgement",
+      "test": "pilot-exam-50",
+      "ms": 1332
+    }
+  ],
+  "pageErrors": [],
+  "expectedMissingBackupProbes": [
+    "/storage/profile/backup/1",
+    "/storage/profile/backup/2",
+    "/storage/profile/backup/3"
+  ],
+  "encryptedLocalStorage": true
+}

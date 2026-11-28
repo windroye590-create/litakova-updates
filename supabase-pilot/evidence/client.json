@@ -2,8 +2,8 @@
   "date": "2026-11-28",
   "file": "Litakova-Supabase-Pilot.exe",
   "bytes": 3177579,
-  "sha256": "4b0aef54985d863f6bee2eee04600286c6ea50cee9535d5c2fab09fa19364821",
-  "liveProjectConfigured": false,
+  "sha256": "034bf67123ea1be7be2dfd96c4c90134561e1073474b3a84f75cb9eb99d2c38a",
+  "liveProjectConfigured": true,
   "checks": [
     "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",
     "embedded web assets match the generated client",

@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-28T18:57:42.456Z",
+  "backend": "Supabase Edge + PostgreSQL",
+  "checks": [
+    "Real PBKDF2/HMAC challenge login for cadet and instructor",
+    "Wrong passwords and consumed challenges cannot authenticate",
+    "Unauthenticated workspace and key requests are rejected",
+    "Existing frontend validates the workspace; no answer keys leak",
+    "A closed test cannot start; instructor cannot impersonate a cadet",
+    "Training starts once; a lost acknowledgement returns the same permit",
+    "Server documents enforce revisions, ownership and request idempotency",
+    "Fifty answers grade and commit; repeated delivery preserves the original result",
+    "A cadet cannot read another cadet’s review or workspace results",
+    "The unchanged exam controller starts, saves, transfers and fences the old PC",
+    "Native legacy authorization is bound to account, session and request nonce"
+  ],
+  "requestCount": 39
+}

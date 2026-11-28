@@ -1,0 +1,174 @@
+{
+  "date": "2026-11-28T18:58:40.026Z",
+  "backend": "Supabase Edge Function + PostgreSQL",
+  "syntheticDataOnly": true,
+  "origin": "Codex cloud execution environment; not a measurement from the user’s PC",
+  "phases": [
+    {
+      "testId": "pilot-training-50",
+      "questions": 50,
+      "concurrentCadets": 50,
+      "start": {
+        "count": 50,
+        "minMs": 343,
+        "p50Ms": 936,
+        "p95Ms": 1298,
+        "maxMs": 1314,
+        "wallMs": 1323,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 115,
+          "p50Ms": 141,
+          "p95Ms": 346,
+          "maxMs": 413
+        }
+      },
+      "finish": {
+        "count": 50,
+        "minMs": 262,
+        "p50Ms": 667,
+        "p95Ms": 898,
+        "maxMs": 937,
+        "wallMs": 955,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 140,
+          "p50Ms": 250,
+          "p95Ms": 477,
+          "maxMs": 484
+        }
+      }
+    },
+    {
+      "testId": "pilot-exam-50",
+      "questions": 50,
+      "concurrentCadets": 50,
+      "start": {
+        "count": 50,
+        "minMs": 235,
+        "p50Ms": 496,
+        "p95Ms": 689,
+        "maxMs": 870,
+        "wallMs": 875,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 120,
+          "p50Ms": 138,
+          "p95Ms": 318,
+          "maxMs": 340
+        }
+      },
+      "finish": {
+        "count": 50,
+        "minMs": 265,
+        "p50Ms": 710,
+        "p95Ms": 911,
+        "maxMs": 937,
+        "wallMs": 951,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 140,
+          "p50Ms": 354,
+          "p95Ms": 475,
+          "maxMs": 565
+        }
+      }
+    },
+    {
+      "testId": "pilot-training-200",
+      "questions": 200,
+      "concurrentCadets": 50,
+      "start": {
+        "count": 50,
+        "minMs": 264,
+        "p50Ms": 634,
+        "p95Ms": 841,
+        "maxMs": 889,
+        "wallMs": 894,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 127,
+          "p50Ms": 231,
+          "p95Ms": 386,
+          "maxMs": 454
+        }
+      },
+      "finish": {
+        "count": 50,
+        "minMs": 438,
+        "p50Ms": 2409,
+        "p95Ms": 3643,
+        "maxMs": 3677,
+        "wallMs": 3679,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 316,
+          "p50Ms": 2008,
+          "p95Ms": 3182,
+          "maxMs": 3327
+        }
+      }
+    },
+    {
+      "testId": "pilot-exam-200",
+      "questions": 200,
+      "concurrentCadets": 50,
+      "start": {
+        "count": 50,
+        "minMs": 432,
+        "p50Ms": 655,
+        "p95Ms": 847,
+        "maxMs": 960,
+        "wallMs": 964,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 219,
+          "p50Ms": 341,
+          "p95Ms": 541,
+          "maxMs": 555
+        }
+      },
+      "finish": {
+        "count": 50,
+        "minMs": 745,
+        "p50Ms": 2516,
+        "p95Ms": 3929,
+        "maxMs": 3941,
+        "wallMs": 3947,
+        "errors": [],
+        "server": {
+          "count": 50,
+          "minMs": 646,
+          "p50Ms": 2163,
+          "p95Ms": 3468,
+          "maxMs": 3555
+        }
+      }
+    }
+  ],
+  "resultRead": {
+    "count": 50,
+    "minMs": 680,
+    "p50Ms": 791,
+    "p95Ms": 983,
+    "maxMs": 1001,
+    "wallMs": 1018,
+    "errors": [],
+    "server": {
+      "count": 50,
+      "minMs": 118,
+      "p50Ms": 208,
+      "p95Ms": 365,
+      "maxMs": 382
+    }
+  },
+  "requestCount": 550,
+  "failures": 0
+}

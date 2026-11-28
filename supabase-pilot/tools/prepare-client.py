@@ -5,6 +5,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 SOURCE=ROOT.parent/'source'
 DEST=ROOT/'build/client'
 config_file=ROOT/'.private/project.json'
+if not config_file.exists():config_file=ROOT/'project.json'
 if not config_file.exists() and '--local-fixture' not in sys.argv:
     raise SystemExit('No live pilot project configured. Use --local-fixture only for local integration/packaging checks.')
 config=json.loads(config_file.read_text()) if config_file.exists() else {'endpoint':'https://local-pilot.supabase.co/functions/v1/pilot-api'}
