@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-29T18:39:30.288572+00:00",
+  "date": "2026-11-29T18:57:02.141894+00:00",
   "file": "Litakova-Komisiia.exe",
-  "bytes": 3246809,
-  "sha256": "e22e596571abefda75b209a17fa46d61f97deedbd5ad6c0a6dd17409df098860",
+  "bytes": 3251544,
+  "sha256": "993a3b1e60e8cce6410e7c835645ade6cae9c4f60701e7b49629f70b8f264a50",
   "liveProjectConfigured": true,
   "checks": [
     "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",

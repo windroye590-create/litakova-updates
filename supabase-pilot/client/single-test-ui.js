@@ -30,7 +30,7 @@ function releasePanel(t){
  return `<section class="panel assessment-release"><h2>Показ правильних відповідей</h2><p>Курсант одразу бачить оцінку. Правильні варіанти приховані до вашого рішення.</p>${active?`<p>Ще проходять іспит: ${e(active)}. Дочекайтеся завершення та оновіть дані.</p>`:''}<button data-action="assessment-release" data-id="${e(t.id)}" ${active?'disabled':''}>Завершити іспит і відкрити відповіді</button></section>`;
 }
 export function singleProfile(a,u){
- return `<section class="panel"><h1>Мій профіль</h1><h2>${e(C.nameOf(u))}</h2><p>${u.role==='instructor'?'Інструктор':e(u.groupName)}<br>Логін: ${e(u.username)}</p><p>Для входу на іншому ПК використовуйте той самий логін, пароль та групу.</p><div class="actions">${action('theme','Змінити тему')}${action('logout','Вийти з облікового запису')}</div></section>`;
+ return `<section class="panel profile-identity"><h1>Мій профіль</h1><h2 class="profile-name">${e(C.nameOf(u))}</h2><dl class="profile-details"><div><dt>Логін</dt><dd>${e(u.username)}</dd></div><div><dt>${u.role==='instructor'?'Доступ':'Група'}</dt><dd>${u.role==='instructor'?'Інструктор':e(u.groupName)}</dd></div></dl><p class="muted">Для входу на іншому ПК використовуйте той самий логін і пароль${u.role==='cadet'?', а також свою групу':''}.</p><div class="actions">${action('logout','Вийти з облікового запису')}</div></section>`;
 }
 export function singleResult(reply,a,u){
  const r=reply?.result;

@@ -17,6 +17,7 @@ change("localStorage.setItem('lk-pc-window'","localStorage.setItem('lk-single-te
 change("name:'Про застосунок'","name:'Оновлення застосунку'");
 change('.nav button[data-page=home]','.nav button[data-page=tests]');
 change("name:'Кабінет інструктора'","name:'Тести'");
+change('.settings-grid','.profile-updates');
 fs.mkdirSync(path.join(client,'verification'),{recursive:true});
 try{
  fs.writeFileSync(temporary,script);

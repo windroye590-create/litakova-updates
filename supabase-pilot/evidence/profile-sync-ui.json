@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-29T18:55:00.617Z",
+  "syntheticOnly": true,
+  "passed": 5,
+  "checks": [
+    "An incomplete editor draft synchronizes through real JSONB without the screenshot warning",
+    "Profile cards have one update status, compact controls and no duplicate theme action",
+    "An offline change is preserved and both visible retry controls recover synchronization",
+    "A genuine second-PC conflict remains visible and choosing local preserves the other copy",
+    "Profile remains readable on laptop and mobile widths with no page overflow"
+  ],
+  "pageErrors": [],
+  "browser": "156.0.8078.79"
+}

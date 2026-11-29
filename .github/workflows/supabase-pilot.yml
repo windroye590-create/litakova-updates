@@ -31,6 +31,8 @@ jobs:
           node supabase-pilot/tools/seed.mjs
           python3 supabase-pilot/tools/local-db.py --initialize
           node supabase-pilot/tests/management-api.mjs
+          python3 supabase-pilot/tools/prepare-client.py
+          node supabase-pilot/tests/sync-fix.mjs
           python3 supabase-pilot/tests/management-upgrade.py
           docker exec -i litakova-pilot-postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres < supabase-pilot/tests/live-management.sql
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -39,6 +41,7 @@ jobs:
           path: |
             supabase-pilot/evidence/management-api.json
             supabase-pilot/evidence/management-upgrade.json
+            supabase-pilot/evidence/sync-fix.json
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
