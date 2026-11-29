@@ -1,0 +1,37 @@
+{
+  "date": "2026-11-29T10:45:21.857Z",
+  "realQuestionTextPublished": false,
+  "privateQuestionInput": false,
+  "sweeps": [
+    {
+      "width": 1920,
+      "height": 960,
+      "questions": 50,
+      "maxAnswerBottom": 553
+    },
+    {
+      "width": 1366,
+      "height": 650,
+      "questions": 50,
+      "maxAnswerBottom": 553
+    },
+    {
+      "width": 1024,
+      "height": 600,
+      "questions": 50,
+      "maxAnswerBottom": 500
+    },
+    {
+      "width": 910,
+      "height": 512,
+      "questions": 50,
+      "maxAnswerBottom": 500
+    }
+  ],
+  "checks": [
+    "Four complete answers stay in the initial viewport for every question",
+    "Fourth choice can be selected with the keyboard",
+    "All question numbers remain accessible in the expandable index",
+    "Narrow screens retain all answer text without horizontal page overflow"
+  ]
+}

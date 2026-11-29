@@ -73,7 +73,7 @@ async function signIn(u){
 }
 async function choose(from,to){
  for(let i=from;i<to;i++){
-  await page.locator('.question-nav [data-q="'+i+'"].current').waitFor();
+  await page.waitForFunction(async i=>(await import('/app.js')).account().run.index===i,i);
   const qid=await page.evaluate(async i=>(await import('/app.js')).account().run.test.questions[i].id,i);
   for(const aid of keyMap[qid])await page.locator('[data-run-answer="'+aid+'"]').check();
   if(i<49)await page.locator('[data-action=next]').click();
@@ -81,7 +81,7 @@ async function choose(from,to){
 }
 try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.LITAKOVA_CHROMIUM_EXECUTABLE||'/usr/bin/chromium'});
- page=await browser.newPage({viewport:{width:1440,height:1000},locale:'uk-UA'});page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ page=await browser.newPage({viewport:{width:1366,height:650},locale:'uk-UA'});page.setDefaultTimeout(45000);page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await check('The focused app opens one exam, with exactly three supported menu items',async()=>{
   await page.goto(origin+'/?key=single-test-ui');await page.locator('#auth-form').waitFor();await signIn(fixture.users[0]);await page.locator('[data-action=start]').waitFor();
   assert.equal(await page.locator('.nav [data-page]').count(),3);assert.equal(await page.locator('[data-action=new-test]').count(),0);assert.equal(await page.locator('[data-action=start]').count(),1);
@@ -90,11 +90,12 @@ try{
  });
  await check('The actual exam starts once and retains 25 selected answers across a reload',async()=>{
   await page.locator('[data-action=start]').click();await page.locator('#modal button.primary').click();await page.locator('.runner').waitFor();
+  assert.ok(await page.locator('.run-answers').evaluate(el=>[...el.querySelectorAll('.answer')].every(a=>{const r=a.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;})),'All four answers must be visible before any scrolling');
   await choose(0,25);await page.locator('[data-action=sync-exam]').click();await task('await app.persist();');
   await page.reload();await page.waitForFunction(()=>document.querySelector('.runner')||document.querySelector('[data-action=resume]'));
   if(!await page.locator('.runner').count())await page.locator('[data-action=resume]').first().click();await page.locator('.runner').waitFor();
   await task("if(Object.values(app.account().run.answers).filter(v=>Array.isArray(v)?v.length>0:v&&v!=='0').length!==25)throw Error('Checkpoint missing');");
-  await page.locator('[data-action=question][data-q="25"]').click();
+  await page.locator('.runner-navigation summary').click();await page.locator('[data-action=question][data-q="25"]').click();
  });
  await check('All 50 UI answers, including the two-answer question, yield 100/100',async()=>{
   await choose(25,50);loseFinishReply=true;await page.locator('[data-action=finish]').click();await page.locator('#modal button.primary').click();

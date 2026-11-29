@@ -24,6 +24,18 @@ def apply(client):
     text=text.replace('Навчання та іспити.<br>Усе під контролем.','Один іспит.<br>Ваш результат.')
     text=text.replace('Створюйте тести, проходьте навчання й переглядайте результати зі спільного сервера.','Увійдіть для пробного тестування. Після завершення ви одразу побачите свою оцінку.')
     text=text.replace("home:()=>unfinishedWork()+home()","home")
+    # Keep the question and its four choices in view; the full question index
+    # stays available on demand rather than taking several rows on every page.
+    start=text.index('function runner(){');end=text.index('\n',start)
+    runner=text[start:end]
+    runner=runner.replace('class="runner"','class="runner assessment-runner"',1)
+    runner=runner.replace('<div class="question-nav">','<details class="runner-navigation"><summary>Номери питань</summary><div class="question-nav">',1)
+    runner=runner.replace('</div><div class="panel"><div class="row"','</div></details><div class="panel run-question"><div class="row"',1)
+    assert 'runner-navigation' in runner and 'run-question' in runner
+    text=text[:start]+runner+text[end:]
+    anchor="document.body.classList.toggle('dark',S.theme==='dark');"
+    assert text.count(anchor)==1
+    text=text.replace(anchor,anchor+"document.body.classList.toggle('assessment-running',Boolean(user()&&page==='runner'));")
     text=text.replace(" if(next==='more'&&instructor())return loadInstructors();", " if(next==='more')return;")
     text=text.replace("S.groups=(await rpc('GET','/api/groups')).groups||[];lastError='';", "S.groups=(await rpc('GET','/api/groups')).groups||[];if(S.groups.length===1&&!authGroup)authGroup=S.groups[0].name;lastError='';")
     anchor=' const a=account();\n if(page===\'runner\''

@@ -1,12 +1,14 @@
 {
-  "date": "2026-11-29T10:00:51.838Z",
+  "date": "2026-11-29T10:42:52.345Z",
   "syntheticOnly": true,
+  "temporaryAccountsOnly": false,
+  "cohortCount": 20,
   "checks": [
     "The focused app opens one exam, with exactly three supported menu items",
     "The actual exam starts once and retains 25 selected answers across a reload",
     "All 50 UI answers, including the two-answer question, yield 100/100",
     "Cadet CSV downloads with the weighted score and the completed exam cannot restart",
-    "The instructor sees the 20-person cohort and can open the completed work",
+    "The instructor sees the selected cohort and can open the completed work",
     "The single-test layout fits a narrow viewport without page overflow"
   ],
   "pageErrors": []
