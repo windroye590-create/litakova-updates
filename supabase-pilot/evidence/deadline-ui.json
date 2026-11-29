@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-29T13:29:40.964Z",
+  "date": "2026-11-29T17:20:38.670Z",
   "syntheticOnly": true,
   "scenario": "pre-deadline-choice-is-counted",
-  "selectedBeforeDeadlineMs": 240,
+  "selectedBeforeDeadlineMs": 216,
   "locallySelectedQuestions": 1,
   "serverCorrect": 1,
   "serverEarnedPoints": 2,

@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-29T13:34:21.864095+00:00",
-  "file": "Litakova-Single-Test.exe",
-  "bytes": 3187803,
-  "sha256": "16b18e12c037c304af975a3e83b9e833e5d00c6e9d1932214b78892c2e26c5da",
+  "date": "2026-11-29T17:20:25.780331+00:00",
+  "file": "Litakova-Komisiia.exe",
+  "bytes": 3193005,
+  "sha256": "62359ec4e1c8cbbf1d59f0fecd1874ba5c788981f895c976a4d7601c8f0cfeac",
   "liveProjectConfigured": true,
   "checks": [
     "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",

@@ -5,6 +5,7 @@ on:
     paths: ['supabase-pilot/**', '.github/workflows/supabase-pilot.yml']
 permissions:
   contents: read
+  statuses: write
 concurrency:
   group: supabase-pilot-native
   cancel-in-progress: false
@@ -14,6 +15,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Link native verification to the source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json,os,urllib.request
+          run=os.environ['GITHUB_RUN_ID']
+          body={'state':'pending','context':'Supabase Windows','description':'Windows verification run '+run,'target_url':os.environ['GITHUB_SERVER_URL']+'/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+run}
+          request=urllib.request.Request('https://api.github.com/repos/'+os.environ['GITHUB_REPOSITORY']+'/statuses/'+os.environ['GITHUB_SHA'],data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'},method='POST')
+          with urllib.request.urlopen(request) as reply:assert reply.status==201
+          PY
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: '3.12'
@@ -48,3 +60,13 @@ jobs:
           name: supabase-pilot-windows-verification
           path: supabase-pilot/evidence/windows-native.json
           if-no-files-found: warn
+      - name: Record native verification status
+        if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_JOB_STATUS: ${{ job.status }}
+        run: |
+          $state = if ($env:NATIVE_JOB_STATUS -eq 'success') { 'success' } else { 'failure' }
+          $body = @{ state=$state; context='Supabase Windows'; description="Windows verification run $env:GITHUB_RUN_ID"; target_url="$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" } | ConvertTo-Json
+          Invoke-RestMethod -Method Post -Uri "https://api.github.com/repos/$env:GITHUB_REPOSITORY/statuses/$env:GITHUB_SHA" -Headers @{ Authorization="Bearer $env:GH_TOKEN"; 'X-GitHub-Api-Version'='2022-11-28' } -ContentType 'application/json' -Body $body | Out-Null

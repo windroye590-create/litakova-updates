@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-29T17:18:24.918Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The app opens the standard test catalog with authoring controls and no trial banner",
+    "The editor creates choice and written questions with weighted points and saves to the question bank",
+    "A cloud draft can be reopened and published as a fresh closed version",
+    "DOCX import retains the review gate and publishes all recognized questions",
+    "A cadet sees the managed catalog, completes a mixed exam and receives an honest pending grade",
+    "The normal result list opens locked cadet work without falsely calling its details unavailable",
+    "The instructor opens the actual grading screen, acquires a lease and saves the weighted final score",
+    "One-exam and catalog Excel exports contain fresh grades and accurate untouched-attempt labels",
+    "Per-exam answer publication works from the catalog and exposes the final grade and feedback to its cadet"
+  ],
+  "pageErrors": []
+}

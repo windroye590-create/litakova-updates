@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-29T17:24:29.929Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The new catalog exposes only managed tests and the selected cohort; old clients retain one assessment",
+    "Creating a mixed test validates questions, generates stable unique IDs and starts closed",
+    "A lost publication acknowledgement replays one test; a changed payload cannot reuse its request key",
+    "Group access uses revisions, rejects a foreign group and opens only the selected cohort",
+    "Training omits answer keys and rubrics; written work is saved as pending rather than an incorrect final grade",
+    "Two instructor PCs cannot grade the same work concurrently; stale or missing leases are rejected",
+    "A grade change invalidates cached workspace results without changing the result count",
+    "Editing creates a fresh closed version and archives the original while preserving its accepted grade",
+    "Cloud drafts remain instructor-only and cannot be opened to cadets before publication",
+    "Question-bank entries preserve both question types and are inaccessible to cadets",
+    "Bulk assignment applies exact groups and rejects conflicting descriptions atomically",
+    "A running exam retains its original snapshot and grading key while an instructor edits the catalog version",
+    "Answer publication affects one exam, cannot reopen an exposed key and leaves other exams hidden",
+    "Excel reports cover the catalog and a chosen historical test without leaking questions or credentials",
+    "Deletion hides a test while its historical result and review remain available",
+    "A 200-question UTF-8 draft larger than a Sheets cell publishes as one closed, complete server version",
+    "Malformed tests cannot create partial catalog rows or bypass server-side field validation"
+  ]
+}

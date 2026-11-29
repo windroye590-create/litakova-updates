@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T13:26:32.572Z",
+  "date": "2026-11-29T17:20:27.966Z",
   "backend": "local PostgreSQL 17 using the deployment schema",
   "checks": [
     "Anon/authenticated cannot invoke the privileged RPC or read private tables",

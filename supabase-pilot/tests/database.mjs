@@ -11,7 +11,7 @@ try{
   for(const role of ['anon','authenticated'])for(const query of ["select public.litakova_pilot_api('{}'::jsonb)",'select * from litakova_pilot.users']){
    const r=spawnSync('docker',['exec','litakova-pilot-postgres','psql','-X','-At','-v','ON_ERROR_STOP=1','-U','postgres','-c','set role '+role+';'+query],{encoding:'utf8'});assert.notEqual(r.status,0);assert.match(r.stderr,/permission denied/);
   }
-  const counts=sql("select count(*)||','||count(*) filter(where relrowsecurity) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='litakova_pilot' and relkind='r'");assert.equal(counts,'9,9');
+  const counts=sql("select count(*)||','||count(*) filter(where relrowsecurity) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='litakova_pilot' and relkind='r'");assert.equal(counts,'11,11');
  });
  const cadet=await login(api,5),other=await login(api,6);
  let attempt;

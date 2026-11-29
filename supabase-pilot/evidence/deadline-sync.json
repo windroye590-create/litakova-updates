@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T13:25:42.626Z",
+  "date": "2026-11-29T15:57:14.575Z",
   "syntheticOnly": true,
   "checks": [
     "An answer selected 225 ms before the deadline is sent immediately after durable saving",

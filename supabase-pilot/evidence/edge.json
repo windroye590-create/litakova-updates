@@ -1,10 +1,10 @@
 {
-  "date": "2026-11-29T13:27:43.885Z",
+  "date": "2026-11-29T15:57:14.507Z",
   "checks": [
     "CORS preflight is bounded and does not call the database",
     "Non-POST methods are rejected",
     "Malformed JSON is rejected",
-    "Oversized bodies are rejected before a database call",
+    "Bodies above the native 8 MiB limit are rejected before a database call",
     "One database RPC, server-only secret, correct new-key header semantics",
     "Native authorization preserves its exact protocol without timing metadata",
     "Internal database errors are not exposed to clients"

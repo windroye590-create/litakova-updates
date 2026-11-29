@@ -1,4 +1,4 @@
-import {validateResult} from './core.js';
+import {validateResult,pendingReview,choiceCount} from './core.js';
 const cell=(v,s=0)=>({v:v??'',s});
 const text=value=>String(value??'');
 const serial=(value,offset)=>(Date.parse(value)-offset*60000)/86400000+25569;
@@ -13,7 +13,7 @@ export function assessmentReportModel(data,{timezoneOffsetMinutes:offset=0}={}){
  for(const u of people){if(!u?.id||members.has(text(u.id))||u.role!=='cadet')throw Error('Некоректний список курсантів у відомості.');members.set(text(u.id),u);}
  for(const r of results){
   validateResult(r,r.userId,t.id);
-  if(!members.has(text(r.userId))||finished.has(text(r.userId))||r.gradingStatus!=='graded'||!Number.isFinite(r.earnedPoints)||!Number.isFinite(r.maxPoints)||!Number.isFinite(Date.parse(r.completedAt)))throw Error('Некоректні або дубльовані результати у відомості.');
+  if(!members.has(text(r.userId))||finished.has(text(r.userId))||!['graded','pending_review'].includes(r.gradingStatus)||!Number.isFinite(r.earnedPoints)||!Number.isFinite(r.maxPoints)||!Number.isFinite(Date.parse(r.completedAt)))throw Error('Некоректні або дубльовані результати у відомості.');
   finished.set(text(r.userId),r);
  }
  if(hasAttemptStatuses)for(const a of data.attempts){
@@ -25,11 +25,11 @@ export function assessmentReportModel(data,{timezoneOffsetMinutes:offset=0}={}){
  const rows=ordered.map((u,i)=>{
   const r=finished.get(text(u.id));
   if(!r){const status=attempts.get(text(u.id)),label=status==='active'?'Проходить':status==='expired'?'Час вичерпано — очікує завершення':hasAttemptStatuses?'Не розпочинав':'Немає результату';return [i+1,u.fullName,u.groupName,'','','','','','',cell(label,8)];}
-  return [i+1,u.fullName,u.groupName,r.correct,r.total-r.correct,r.earnedPoints,cell(r.score/100,r.passed?12:13),cell(r.durationSeconds/86400,3),cell(serial(r.completedAt,offset),4),cell(r.passed?'Складено':'Не складено',r.passed?5:6)];
+  const pending=pendingReview(r);return [i+1,u.fullName,u.groupName,choiceCount(r)?r.correct:'',choiceCount(r)?choiceCount(r)-r.correct:'',r.earnedPoints,cell(pending?'':r.score/100,pending?7:r.passed?12:13),cell(r.durationSeconds/86400,3),cell(serial(r.completedAt,offset),4),cell(pending?'Очікує перевірки':r.passed?'Складено':'Не складено',pending?7:r.passed?5:6)];
  });
  const summarize=(name,list)=>{
-  const selected=list.map(u=>finished.get(text(u.id))).filter(Boolean),passed=selected.filter(r=>r.passed).length;
-  return [name,list.length,selected.length,passed,selected.length-passed,list.length-selected.length,cell(selected.length?selected.reduce((n,r)=>n+r.score,0)/selected.length/100:'',2),cell(selected.length?passed/selected.length:'',2)];
+  const selected=list.map(u=>finished.get(text(u.id))).filter(Boolean),graded=selected.filter(r=>!pendingReview(r)),passed=graded.filter(r=>r.passed).length;
+  return [name,list.length,selected.length,passed,graded.length-passed,list.length-selected.length,cell(graded.length?graded.reduce((n,r)=>n+r.score,0)/graded.length/100:'',2),cell(graded.length?passed/graded.length:'',2)];
  };
  const groups=[...new Set(ordered.map(u=>text(u.groupName)))].sort((a,b)=>a.localeCompare(b,'uk-UA'));
  const summary=groups.map(g=>summarize(g,ordered.filter(u=>text(u.groupName)===g)));summary.push(summarize('Разом',ordered));

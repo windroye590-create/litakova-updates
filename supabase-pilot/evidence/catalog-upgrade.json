@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29T17:22:07.347Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The guarded upgrade preserves credentials, vault keys, question bodies, active snapshots and immutable grades",
+    "Only the real assessment becomes managed; its trial title and the legacy developer label are removed",
+    "Repeating the migration preserves data, private RPC grants and hidden cadet keys",
+    "An unknown deployed router stops the migration before changing data"
+  ]
+}

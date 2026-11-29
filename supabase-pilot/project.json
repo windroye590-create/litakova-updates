@@ -6,10 +6,10 @@
   "region": "eu-west-1",
   "plan": "free",
   "client": {
-    "mode": "single-exam",
-    "version": "0.0.5",
-    "versionCode": 5,
-    "executable": "Litakova-Single-Test.exe",
+    "mode": "catalog",
+    "version": "0.0.6",
+    "versionCode": 6,
+    "executable": "Litakova-Komisiia.exe",
     "profileDirectory": "LitakovaSingleTest",
     "port": 18758
   }

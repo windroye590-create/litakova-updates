@@ -8,6 +8,8 @@ const response = (body: unknown, status = 200) => new Response(JSON.stringify(bo
 const apiUrl = Deno.env.get('SUPABASE_URL');
 const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
 const serverKey = keys.default || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+// Match the native host's bounded body limit, including 200 long UTF-8 questions.
+const maxBodyBytes = 8 * 1024 * 1024;
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -22,7 +24,7 @@ Deno.serve(async (req: Request) => {
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
       size += value.byteLength;
-      if (size > 1_100_000) { await reader.cancel(); return response({ ok: false, code: 'BODY_TOO_LARGE' }, 413); }
+      if (size > maxBodyBytes) { await reader.cancel(); return response({ ok: false, code: 'BODY_TOO_LARGE' }, 413); }
       parts.push(value);
     }
     const bytes = new Uint8Array(size); let at = 0;
@@ -41,7 +43,7 @@ Deno.serve(async (req: Request) => {
       // tokens, password proofs, or key material.
       const failure = await result.json().catch(() => ({}));
       console.error(JSON.stringify({ requestId, status: result.status, code: failure.code }));
-      return response({ ok: false, code: 'SERVER_ERROR', error: 'Тестовий сервер тимчасово недоступний.', requestId }, 503);
+      return response({ ok: false, code: 'SERVER_ERROR', error: 'Сервер тимчасово недоступний.', requestId }, 503);
     }
     const value = await result.json();
     if (request.action === 'local-storage-authorize') return response(value);

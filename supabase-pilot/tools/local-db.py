@@ -11,6 +11,7 @@ if '--initialize' in sys.argv:
     # Only the Docker fixture is reset. This command never accepts a remote URL.
     sql('drop function if exists public.litakova_pilot_api(jsonb); drop schema if exists litakova_pilot cascade;')
     sql((ROOT/'db/schema.sql').read_text())
+    if (ROOT/'db/catalog.sql').exists():sql((ROOT/'db/catalog.sql').read_text())
     sql((ROOT/'.private/seed.sql').read_text())
     print('Local PostgreSQL 17 pilot initialized; no remote data touched.')
 else:
