@@ -1,0 +1,11 @@
+{
+  "date": "2026-11-29T13:32:19Z",
+  "sha256": "16b18e12c037c304af975a3e83b9e833e5d00c6e9d1932214b78892c2e26c5da",
+  "checks": [
+    "Actual Windows x64 EXE starts on isolated port18758 with native storage protocol2",
+    "Native updater is disabled and reports the pilot version",
+    "Native WinHTTP HTTPS relay reaches the deployed Supabase Edge Function",
+    "Native relay preserves server authentication failures",
+    "Production directory canary and all existing files remain unchanged"
+  ]
+}

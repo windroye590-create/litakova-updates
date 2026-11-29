@@ -1,0 +1,19 @@
+{
+  "version": "0.0.5",
+  "sourceCommit": "f5108f7a5ed18e84e47f386c08ce3a0709860fc5",
+  "ciRun": "https://github.com/windroye590-create/litakova-updates/actions/runs/46267914724",
+  "exeSha256": "16b18e12c037c304af975a3e83b9e833e5d00c6e9d1932214b78892c2e26c5da",
+  "localChecks": 66,
+  "liveChecks": 4,
+  "windowsNativeChecks": 5,
+  "totalChecks": 75,
+  "boundaryCase": {
+    "twoAnswerQuestion": true,
+    "selectedBeforeDeadlineMs": 240,
+    "earnedPoints": 2
+  },
+  "deployedMigration": "assessment_audit_fixes",
+  "existingResultsPreserved": true,
+  "cadetAnswerKeysStillHidden": true,
+  "scope": "Separate single-exam client; private distribution"
+}

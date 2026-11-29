@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T13:33:19.693Z",
+  "checks": [
+    "Live Edge requests with missing or mistyped login fields return BAD_REQUEST",
+    "Live instructor report and Excel model cover all 20 cadets with fresh attempt statuses and no answer keys",
+    "Live document validation rejects missing keys while a valid instructor draft still loads",
+    "The assessment remains open, the answer keys hidden and all real cadet attempts unused"
+  ],
+  "assessmentCadets": 20,
+  "completedAssessmentResults": 0,
+  "unfinishedAssessmentAttempts": 0
+}
