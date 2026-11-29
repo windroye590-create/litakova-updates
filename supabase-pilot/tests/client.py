@@ -13,6 +13,8 @@ if mode.get('autoUpdates'):
     assert '#include "updater.h"' in main and '#include "pilot_no_updates.h"' not in main
     assert 'litakova-supabase' in (CLIENT/'native/update_protocol.h').read_text()
     assert '/releases/download/supabase-updates/'.encode('utf-16le') in data
+    app=(CLIENT/'web/app.js').read_text()
+    assert 'id="update-message"' in app and 'data-action="check-update"' in app
 else:
     assert '#include "updater.h"' not in main and '#include "pilot_no_updates.h"' in main
 assert 'LitakovaKomisiiaPC' not in main and mode['profileDirectory'] in main

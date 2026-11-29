@@ -20,9 +20,9 @@ shutil.copyfile(fixture,target)
 env={**os.environ,'LOCALAPPDATA':str(temp)}
 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
 checks=[]
-def call(url,route):
+def call(url,route,body=None):
     key=url.split('?key=')[1]
-    request=urllib.request.Request(url.split('/?')[0]+route,headers={'X-LK-Key':key})
+    request=urllib.request.Request(url.split('/?')[0]+route,data=None if body is None else json.dumps(body).encode(),headers={'X-LK-Key':key,'Content-Type':'application/json'})
     with opener.open(request,timeout=10) as reply:return json.load(reply)
 def launch():
     launchfile=profile/'launch.txt';launchfile.unlink(missing_ok=True)
@@ -40,13 +40,25 @@ def stop():
     subprocess.run(['taskkill','/IM',target.name,'/T','/F'],capture_output=True)
     time.sleep(1)
 try:
-    (updates/'release.txt').write_bytes(wire)
-    (updates/'update.exe').write_bytes(new[:-1]+bytes([new[-1]^1]))
-    process,url,status=launch()
-    assert status['currentCode']==6 and target.read_bytes()==fixture.read_bytes()
-    checks.append('Real Windows SHA-256 rejects a corrupted staged EXE and retains version6')
-    stop()
-    (updates/'release.txt').write_bytes(wire);(updates/'update.exe').write_bytes(new)
+    if os.environ.get('UPDATE_FROM_CHANNEL')=='1':
+        process,url,status=launch();assert status['currentCode']==6
+        deadline=time.monotonic()+200;retries=0
+        while status['state']!=3 and time.monotonic()<deadline:
+            if status['state']==4 and retries<2:
+                call(url,'/updates/check',{});retries+=1
+            time.sleep(1);status=call(url,'/updates/status')
+        assert status['state']==3 and status['code']==mode['versionCode'],'Public GitHub channel did not provide the expected signed update'
+        assert hashlib.sha256((updates/'update.exe').read_bytes()).hexdigest()==expected
+        checks.append('Actual Windows WinHTTP downloads and verifies the new EXE from the public Supabase GitHub channel')
+        stop()
+    else:
+        (updates/'release.txt').write_bytes(wire)
+        (updates/'update.exe').write_bytes(new[:-1]+bytes([new[-1]^1]))
+        process,url,status=launch()
+        assert status['currentCode']==6 and target.read_bytes()==fixture.read_bytes()
+        checks.append('Real Windows SHA-256 rejects a corrupted staged EXE and retains version6')
+        stop()
+        (updates/'release.txt').write_bytes(wire);(updates/'update.exe').write_bytes(new)
     process,url,status=launch()
     assert status['currentCode']==mode['versionCode'] and status['currentVersion']==mode['version']
     assert hashlib.sha256(target.read_bytes()).hexdigest()==expected
@@ -56,6 +68,8 @@ try:
     assert canary.read_bytes()==before and (production/'unchanged.bin').read_bytes()==b'Unchanged stable commission'
     checks.append('Existing profile data and stable commission files remain unchanged')
     report={'date':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'version':mode['version'],'sha256':expected,'checks':checks}
-    (ROOT/'evidence/windows-update.json').write_text(json.dumps(report,indent=2)+'\n')
+    report['publicGitHubDownloadVerified']=os.environ.get('UPDATE_FROM_CHANNEL')=='1'
+    filename='windows-update-network.json' if report['publicGitHubDownloadVerified'] else 'windows-update.json'
+    (ROOT/'evidence'/filename).write_text(json.dumps(report,indent=2)+'\n')
     for check in checks:print('PASS '+check)
 finally:stop()
