@@ -22,10 +22,10 @@ jobs:
         run: |
           docker run -d --name litakova-pilot-postgres -e POSTGRES_HOST_AUTH_METHOD=trust postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
           for attempt in $(seq 1 30); do
-            if docker exec litakova-pilot-postgres pg_isready -U postgres; then break; fi
+            if docker exec litakova-pilot-postgres pg_isready -h 127.0.0.1 -U postgres; then break; fi
             sleep 1
           done
-          docker exec litakova-pilot-postgres pg_isready -U postgres
+          docker exec litakova-pilot-postgres pg_isready -h 127.0.0.1 -U postgres
       - name: Check people, amendments, progress and guarded migrations
         run: |
           node supabase-pilot/tools/seed.mjs
