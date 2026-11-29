@@ -30,7 +30,7 @@ try:
     update=call('/updates/check',{});assert update['currentVersion']=='0.0.1' and update['state']==2
     assert 'пілот' in update['message'].lower();checks.append('Native updater is disabled and reports the pilot version')
     reply=call('/rpc',{'action':'api','method':'GET','path':'/api/groups','body':{}})
-    assert reply['ok'] and reply['pilot'] and reply['groups'][0]['id']=='pilot-group'
+    assert reply['ok'] and reply['pilot'] and any(group['id']=='pilot-group' for group in reply['groups'])
     checks.append('Native WinHTTP HTTPS relay reaches the deployed Supabase Edge Function')
     denied=call('/rpc',{'action':'api','method':'GET','path':'/api/workspace','body':{}})
     assert denied['code']=='SESSION_EXPIRED';checks.append('Native relay preserves server authentication failures')

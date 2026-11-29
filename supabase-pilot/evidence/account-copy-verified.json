@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-29T08:08:04.503Z",
+  "copiedAccounts": 20,
+  "copiedGroups": 1,
+  "existingAccountsPreserved": 65,
+  "originalUsernameCasePreserved": true,
+  "credentialAndProfileMatches": 20,
+  "resultsRetained": 203,
+  "cachedInstructorListUpdated": true,
+  "sourceGoogleModified": false,
+  "plaintextPasswordsRead": false,
+  "clientRebuildRequired": false
+}

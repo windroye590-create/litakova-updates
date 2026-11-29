@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T08:04:35.829Z",
+  "syntheticFixturesOnly": true,
+  "checks": [
+    "Verifiers copy without plaintext passwords and unwrap the b64 storage marker",
+    "The original password logs in with preserved mixed Ukrainian case and folded input",
+    "Inactive accounts stay inactive and cannot authenticate",
+    "Cached instructor workspaces receive the newly copied group and cadets",
+    "Repeating an identical copy preserves the vault key and does not duplicate users",
+    "A login collision aborts the whole batch, including its newly inserted group"
+  ]
+}

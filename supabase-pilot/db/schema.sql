@@ -1,4 +1,5 @@
--- Isolated pilot only. No production Google data, keys, or identifiers.
+-- Pilot schema. Synthetic seed data is separate from an explicitly authorized
+-- private account import; credentials must never be checked into source control.
 -- Requests execute as service_role through the Edge Function; anon cannot call
 -- this RPC or access the private schema. App sessions are checked in the router.
 create schema if not exists extensions;
@@ -20,6 +21,8 @@ create table litakova_pilot.users (
  vault_key text not null default encode(extensions.gen_random_bytes(32),'hex'),
  active boolean not null default true, created_at timestamptz not null default now()
 );
+create unique index users_username_folded_uidx on litakova_pilot.users(lower(btrim(username)));
+create unique index groups_name_folded_uidx on litakova_pilot.groups(lower(btrim(name)));
 create index users_group_id_idx on litakova_pilot.users(group_id);
 create table litakova_pilot.challenges (
  nonce text primary key, username text not null, group_name text not null,
@@ -214,11 +217,11 @@ begin
   if length(wanted) not between 1 and 80 or length(coalesce(b->>'groupName',''))>80 then perform litakova_pilot.fail('BAD_REQUEST','Перевірте логін та групу.'); end if;
   if (select count(*) from litakova_pilot.challenges where username=wanted and created_at>now()-interval '1 minute')>=12 then
    perform litakova_pilot.fail('AUTH_CAPACITY','Забагато спроб входу. Зачекайте хвилину.'); end if;
-  select * into u from litakova_pilot.users where username=wanted and active and
-   (role='instructor' and coalesce(b->>'groupName','')='' or role='cadet' and group_id in (select id from litakova_pilot.groups where name=b->>'groupName'));
+  select * into u from litakova_pilot.users where lower(btrim(username))=wanted and active and
+   (role='instructor' and coalesce(b->>'groupName','')='' or role='cadet' and group_id in (select id from litakova_pilot.groups where lower(btrim(name))=lower(btrim(b->>'groupName'))));
   salt:=case when u.id is not null then u.password_salt else encode(substring(extensions.hmac(convert_to(wanted,'UTF8'),(select fake_salt_key from litakova_pilot.settings),'sha256') from 1 for 16),'base64') end;
   nonce:=encode(extensions.gen_random_bytes(32),'hex');
-  insert into litakova_pilot.challenges(nonce,username,group_name) values(nonce,wanted,coalesce(b->>'groupName',''));
+  insert into litakova_pilot.challenges(nonce,username,group_name) values(nonce,wanted,lower(btrim(coalesce(b->>'groupName',''))));
   delete from litakova_pilot.challenges where created_at<now()-interval '10 minutes';
   return jsonb_build_object('salt',salt,'nonce',nonce);
  end if;
@@ -226,9 +229,9 @@ begin
   select * into ch from litakova_pilot.challenges where challenges.nonce=b->>'nonce' and not used and created_at>now()-interval '5 minutes' for update;
   if not found then return jsonb_build_object('ok',false,'code','BAD_CREDENTIALS','error','Перевірте логін, пароль та групу.'); end if;
   update litakova_pilot.challenges set used=true where challenges.nonce=ch.nonce;
-  select * into u from litakova_pilot.users where username=ch.username and active and
-   (role='instructor' and ch.group_name='' or role='cadet' and group_id in (select id from litakova_pilot.groups where name=ch.group_name));
-  if u.id is null or lower(trim(b->>'username')) is distinct from ch.username or coalesce(b->>'groupName','') is distinct from ch.group_name or
+  select * into u from litakova_pilot.users where lower(btrim(username))=ch.username and active and
+   (role='instructor' and ch.group_name='' or role='cadet' and group_id in (select id from litakova_pilot.groups where lower(btrim(name))=ch.group_name));
+  if u.id is null or lower(trim(b->>'username')) is distinct from ch.username or lower(btrim(coalesce(b->>'groupName',''))) is distinct from ch.group_name or
    replace(encode(extensions.hmac(convert_to(ch.nonce,'UTF8'),decode(u.password_hash,'base64'),'sha256'),'base64'),E'\n','') is distinct from b->>'proof' then
    return jsonb_build_object('ok',false,'code','BAD_CREDENTIALS','error','Перевірте логін, пароль та групу.'); end if;
   token:=encode(extensions.gen_random_bytes(32),'hex');
@@ -243,7 +246,9 @@ begin
  if path='/api/logout' and method='POST' then
   delete from litakova_pilot.sessions where token_hash=encode(extensions.digest(request->>'token','sha256'),'hex');return '{}'; end if;
  if path='/api/workspace' and method='GET' then
-  revisions:=jsonb_build_object('groups','pilot1','cadets','pilot1','tests',(select coalesce(sum(revision),0)::text from litakova_pilot.tests),
+  revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g),'[]')),
+   'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet'),'[]')) else 'own' end,
+   'tests',(select coalesce(sum(revision),0)::text from litakova_pilot.tests),
    'results',(select count(*)::text from litakova_pilot.results where u.role='instructor' or user_id=uid));
   changes:='{}';
   if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false)),'[]') from litakova_pilot.groups));end if;

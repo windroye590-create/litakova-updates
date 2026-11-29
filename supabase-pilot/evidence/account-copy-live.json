@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-29T08:07:12.955Z",
+  "source": "Authorized Google cadet copy",
+  "destination": "Litakova Supabase pilot",
+  "sourceAccounts": 20,
+  "groups": 1,
+  "credentialProofLoginsVerified": 20,
+  "inactivePreserved": 0,
+  "storageWrappersNormalized": 1,
+  "plaintextPasswordsRead": false,
+  "verificationSessionsRevoked": true,
+  "failures": []
+}
