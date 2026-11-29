@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-29T18:29:08.850794+00:00",
+  "syntheticOnly": true,
+  "passed": 5,
+  "checks": [
+    "Additive migration preserves users, credentials, vault keys, tests, accepted results and drafts",
+    "Repeating the migration preserves all existing data",
+    "An unknown deployed function aborts the transaction without changing records",
+    "Private RPC permissions and append-only amendment/audit tables are preserved",
+    "RLS is enabled on every new table"
+  ],
+  "migrationSHA256": "0f5915c177bfacd4f39bdf42d1e29ec87301b359b652d458bdb6631d68d26101"
+}

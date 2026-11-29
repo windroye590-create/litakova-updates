@@ -10,6 +10,35 @@ concurrency:
   group: supabase-pilot-native
   cancel-in-progress: false
 jobs:
+  management:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - name: Start isolated synthetic PostgreSQL
+        run: |
+          docker run -d --name litakova-pilot-postgres -e POSTGRES_HOST_AUTH_METHOD=trust postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          for attempt in $(seq 1 30); do
+            if docker exec litakova-pilot-postgres pg_isready -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec litakova-pilot-postgres pg_isready -U postgres
+      - name: Check people, amendments, progress and guarded migrations
+        run: |
+          node supabase-pilot/tools/seed.mjs
+          python3 supabase-pilot/tools/local-db.py --initialize
+          node supabase-pilot/tests/management-api.mjs
+          python3 supabase-pilot/tests/management-upgrade.py
+          docker exec -i litakova-pilot-postgres psql -X -At -v ON_ERROR_STOP=1 -U postgres < supabase-pilot/tests/live-management.sql
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: supabase-management-verification
+          path: |
+            supabase-pilot/evidence/management-api.json
+            supabase-pilot/evidence/management-upgrade.json
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -119,7 +148,7 @@ jobs:
           path: supabase-pilot/evidence/windows-update.json
           if-no-files-found: warn
   publish:
-    needs: [windows, update-windows]
+    needs: [windows, update-windows, management]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

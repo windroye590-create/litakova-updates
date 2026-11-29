@@ -80,7 +80,7 @@ def apply(client,catalog=False):
  if(exportResultsXlsx.flight?.token===token)return exportResultsXlsx.flight.promise;
  const f=all?{}:{...sharedFilters('results')},target=!all&&!rankingActive()&&(f.testId||(a.tests.length===1?a.tests[0].id:'')),flight={token,promise:null};exportResultsXlsx.flight=flight;
  flight.promise=Promise.resolve().then(async()=>{
-  render();const reply=await rpc('GET',target?'/api/assessment/report':'/api/instructor/reports/results',target?{testId:target}:{groupId:f.groupId||'',testId:f.testId||'',query:all?'':filter},token);
+  render();const reply=await rpc('GET',target?'/api/assessment/report':'/api/instructor/reports/results',target?{testId:target,groupId:f.groupId||''}:{groupId:f.groupId||'',testId:f.testId||'',query:all?'':filter},token);
   if(S.session?.token!==token||account()!==a)return;
   if(reply.reportProtocol!==1||id(reply.userId)!==id(user().id))throw Error('Сервер повернув некоректну відомість.');
   const offset=new Date(reply.generatedAt).getTimezoneOffset(),model=target?assessmentReportModel(reply,{timezoneOffsetMinutes:offset}):reportModel(reply,{timezoneOffsetMinutes:offset});

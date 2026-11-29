@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-29T18:24:51.800Z",
+  "syntheticOnly": true,
+  "passed": 8,
+  "checks": [
+    "Instructor navigation exposes groups, cadets and exam control without changing the learner menus",
+    "An instructor creates a group and a cadet through the real dialogs",
+    "Blocking and password reset are available from the cadet row",
+    "A cadet can be moved and its card preserves instructor notes",
+    "Excel import previews rows, creates accounts and exports usable login credentials",
+    "Exam control shows completed and active candidates with server-saved answer counts",
+    "Completed answers are edited through the UI and the original answer remains visible in history",
+    "The new screens remain usable at a narrow viewport without page overflow"
+  ],
+  "pageErrors": [],
+  "browser": "156.0.8078.79"
+}

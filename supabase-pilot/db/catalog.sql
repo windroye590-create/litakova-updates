@@ -1,6 +1,8 @@
 -- Additive catalog support. The migration activates only the real assessment;
 -- local bootstrap leaves catalog_enabled=false for legacy contract fixtures.
 alter table litakova_pilot.settings add column if not exists catalog_enabled boolean not null default false;
+alter table litakova_pilot.groups add column if not exists archived boolean not null default false;
+alter table litakova_pilot.groups add column if not exists managed boolean not null default true;
 alter table litakova_pilot.tests add column if not exists managed boolean not null default false;
 alter table litakova_pilot.tests add column if not exists archived boolean not null default false;
 alter table litakova_pilot.tests add column if not exists deleted boolean not null default false;
@@ -70,7 +72,7 @@ language sql stable security invoker set search_path='' as $$
  'assignedGroups',litakova_pilot.assigned_groups(t.source->>'description'),'archived',t.archived,'deleted',t.deleted,
  'answersReleased',t.answers_released,'answersReleasedAt',t.answers_released_at,
  'activeAttempts',case when role='instructor' then (select count(*) from litakova_pilot.attempts a where a.test_id=t.id and a.status='active' and a.deadline>statement_timestamp()) else null end,
- 'access',jsonb_build_object('protocol',1,'open',case when role='cadet' then coalesce((t.group_rules->>(select assessment_group_id from litakova_pilot.settings))::boolean,t.open) else t.open end,
+ 'access',jsonb_build_object('protocol',1,'open',case when role='cadet' then coalesce((t.group_rules->>coalesce(nullif(current_setting('litakova.viewer_group',true),''),(select assessment_group_id from litakova_pilot.settings)))::boolean,t.open) else t.open end,
   'revision',t.revision,'defaultOpen',t.open,'groups',t.group_rules,'groupOverrides','[]'::jsonb))
 $$;
 
@@ -100,7 +102,7 @@ begin
  if description ~ '\[\[LK-(RETRY|ARCHIVED)' or body ? 'retryUserId' or body ? 'retakeOf' then perform litakova_pilot.fail('RETAKES_DISABLED','Повторне проходження тестів вимкнено.');end if;
  assigned:=litakova_pilot.assigned_groups(description);
  for group_name in select jsonb_array_elements_text(assigned) loop
-  if not exists(select 1 from litakova_pilot.groups g join litakova_pilot.settings s on s.assessment_group_id=g.id where g.name=group_name) then perform litakova_pilot.fail('BAD_TEST','Оберіть доступну навчальну групу.');end if;
+  if not exists(select 1 from litakova_pilot.groups g where g.name=group_name and not g.archived and g.managed) then perform litakova_pilot.fail('BAD_TEST','Оберіть доступну навчальну групу.');end if;
  end loop;
  for q in select * from jsonb_array_elements(body->'questions') loop
   qi:=qi+1;typ:=coalesce(q->>'type','choice');
@@ -214,7 +216,7 @@ declare
  nonce text; salt text; token text; doc_key text; body_digest text; wanted text; device text; rid text;
  rows jsonb; changes jsonb; revisions jsonb; cursor text; v jsonb; answers jsonb; item jsonb;
  expected integer; duration integer; checkpoint jsonb; seconds integer;
- selected_test text; selected_group text; anchor_test text; target_test text; catalog_enabled boolean; catalog boolean;
+ selected_test text; selected_group text; anchor_test text; target_test text; catalog_enabled boolean; catalog boolean; management boolean;
  new_id text; assigned jsonb; encoded text; description text; client text; lease litakova_pilot.review_leases; earned integer; pending integer;
 begin
  if request->>'action'='local-storage-authorize' then
@@ -227,8 +229,10 @@ begin
  select assessment_test_id,assessment_group_id,settings.catalog_enabled into anchor_test,selected_group,catalog_enabled from litakova_pilot.settings;
  catalog:=catalog_enabled and coalesce(request->>'catalogProtocol'='1',false);
  selected_test:=case when catalog then null else anchor_test end;
+ management:=catalog and coalesce(request->>'managementProtocol'='1',false);
+ if management then selected_group:=null;end if;
  if method='GET' and path='/api/groups' then
-  return jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false) order by name),'[]') from litakova_pilot.groups where selected_group is null or id=selected_group));
+  return jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',archived) order by name),'[]') from litakova_pilot.groups where (selected_group is null or id=selected_group) and (not management or managed)));
  end if;
  if method='POST' and path='/api/challenge' then
   wanted:=lower(trim(b->>'username'));
@@ -297,9 +301,12 @@ begin
  end if;
  if path='/api/instructor/tests/assign' and method='POST' then
   if not catalog or jsonb_typeof(b->'tests') is distinct from 'array' or jsonb_array_length(b->'tests') not between 1 and 200
-   or jsonb_typeof(b->'groupIds') is distinct from 'array' or jsonb_array_length(b->'groupIds')<>1 or b->'groupIds'->>0 is distinct from selected_group
+   or jsonb_typeof(b->'groupIds') is distinct from 'array' or jsonb_array_length(b->'groupIds') not between 1 and 200
+   or not management and (jsonb_array_length(b->'groupIds')<>1 or b->'groupIds'->>0 is distinct from selected_group)
    or (select count(distinct e->>'testId') from jsonb_array_elements(b->'tests') e)<>jsonb_array_length(b->'tests') then perform litakova_pilot.fail('BAD_REQUEST','Перевірте тести й навчальні групи.');end if;
-  select jsonb_build_array(name) into assigned from litakova_pilot.groups where id=selected_group;
+  if exists(select 1 from jsonb_array_elements(b->'groupIds') entry(group_value) where jsonb_typeof(entry.group_value)<>'string' or not exists(select 1 from litakova_pilot.groups gg where gg.id=entry.group_value#>>'{}' and not gg.archived and gg.managed))
+   or (select count(distinct entry.group_value) from jsonb_array_elements(b->'groupIds') entry(group_value))<>jsonb_array_length(b->'groupIds') then perform litakova_pilot.fail('BAD_REQUEST','Оберіть активні групи без повторень.');end if;
+  select jsonb_agg(name order by name) into assigned from litakova_pilot.groups where b->'groupIds' ? id;
   encoded:=replace(translate(replace(encode(convert_to(assigned::text,'UTF8'),'base64'),E'\n',''),'+/','-_'),'=','');rows:='[]';
   for item in select * from jsonb_array_elements(b->'tests') order by value->>'testId' loop
    wanted:=item->>'testId';perform pg_advisory_xact_lock(hashtextextended(wanted,174));
@@ -319,14 +326,14 @@ begin
   if not found then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест не знайдено.');end if;
   if method='POST' then
    if not catalog or jsonb_typeof(b->'open') is distinct from 'boolean' or coalesce(b->>'scope','') not in ('all','group') then perform litakova_pilot.fail('BAD_REQUEST','Перевірте правила доступу.');end if;
-   if b->>'scope'='group' and b->>'groupId' is distinct from selected_group then perform litakova_pilot.fail('FORBIDDEN','Ця група недоступна.');end if;
+   if b->>'scope'='group' and (not management and b->>'groupId' is distinct from selected_group or not exists(select 1 from litakova_pilot.groups gg where gg.id=b->>'groupId' and not gg.archived)) then perform litakova_pilot.fail('FORBIDDEN','Ця група недоступна.');end if;
    if coalesce((b->>'expectedRevision')::integer,-1)<>t.revision then perform litakova_pilot.fail('REVISION_CONFLICT','Оновіть правила доступу та повторіть дію.');end if;
    if (b->>'open')::boolean and t.source->>'published'<>'true' then perform litakova_pilot.fail('TEST_CLOSED','Спочатку опублікуйте тест.');end if;
    if (b->>'open')::boolean and t.answers_released then perform litakova_pilot.fail('ANSWERS_ALREADY_RELEASED','Правильні відповіді вже відкриті. Для нового іспиту створіть оновлену версію тесту.');end if;
    update litakova_pilot.tests set open=case when b->>'scope'='all' then (b->>'open')::boolean else open end,
-    group_rules=case when b->>'scope'='all' then '{}'::jsonb else group_rules||jsonb_build_object(selected_group,(b->>'open')::boolean) end,revision=revision+1 where id=wanted returning * into t;
+    group_rules=case when b->>'scope'='all' then '{}'::jsonb else group_rules||jsonb_build_object(b->>'groupId',(b->>'open')::boolean) end,revision=revision+1 where id=wanted returning * into t;
   end if;
-  return jsonb_build_object('test',litakova_pilot.test_for(t,u.role,false),'groups',(select jsonb_agg(jsonb_build_object('id',id,'name',name,'archived',false)) from litakova_pilot.groups where selected_group is null or id=selected_group));
+  return jsonb_build_object('test',litakova_pilot.test_for(t,u.role,false),'groups',(select jsonb_agg(jsonb_build_object('id',id,'name',name,'archived',archived)) from litakova_pilot.groups where (selected_group is null or id=selected_group) and (not management or managed)));
  end if;
  if path='/api/instructor/question-bank' and method in ('GET','POST') then
   if not catalog then perform litakova_pilot.fail('UPDATE_REQUIRED','Оновіть застосунок для роботи з банком питань.');end if;
@@ -340,12 +347,13 @@ begin
  end if;
  if path='/api/instructor/reports/results' and method='GET' then
   if not catalog then perform litakova_pilot.fail('UPDATE_REQUIRED','Оновіть застосунок для відомості каталогу.');end if;
-  if coalesce(b->>'groupId','')<>'' and b->>'groupId' is distinct from selected_group then perform litakova_pilot.fail('FORBIDDEN','Ця група недоступна.');end if;
+  if management then selected_group:=nullif(b->>'groupId','');end if;
+  if coalesce(b->>'groupId','')<>'' and (b->>'groupId' is distinct from selected_group or not exists(select 1 from litakova_pilot.groups gg where gg.id=selected_group)) then perform litakova_pilot.fail('FORBIDDEN','Ця група недоступна.');end if;
   target_test:=nullif(b->>'testId','');
   if target_test is not null and not exists(select 1 from litakova_pilot.tests where id=target_test and managed) then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест не знайдено.');end if;
   wanted:=coalesce(b->>'query','');if length(wanted)>200 then perform litakova_pilot.fail('BAD_REQUEST','Скоротіть пошук.');end if;
   return jsonb_build_object('reportProtocol',1,'attemptStatusProtocol',1,'userId',uid,'generatedAt',statement_timestamp(),'scope',coalesce((select source->>'title' from litakova_pilot.tests where id=target_test),'Усі тести'),
-   'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and c.group_id=selected_group),
+   'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group) and (not management or exists(select 1 from litakova_pilot.groups managed_group where managed_group.id=c.group_id and managed_group.managed))),
    'tests',(select coalesce(jsonb_agg(litakova_pilot.test_for(x,u.role,false) order by x.created_at,x.id),'[]') from litakova_pilot.tests x where x.managed and (target_test is null and not x.archived and not x.deleted or x.id=target_test)),
    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('userId',x.user_id,'testId',x.test_id,'status',case when x.mode='exam' and x.deadline<=statement_timestamp() then 'expired' else 'active' end)),'[]') from litakova_pilot.attempts x where x.status='active' and litakova_pilot.result_in_scope(x.user_id,x.test_id,target_test,selected_group)),
    'results',(select coalesce(jsonb_agg(x.result order by x.created_at,x.id),'[]') from litakova_pilot.results x where litakova_pilot.result_in_scope(x.user_id,x.test_id,target_test,selected_group) and (wanted='' or position(lower(wanted) in lower(concat_ws(' ',x.result->>'userName',x.result->>'testTitle',x.result->>'groupName')))>0)));
@@ -404,6 +412,7 @@ begin
  if path='/api/logout' and method='POST' then
   delete from litakova_pilot.sessions where token_hash=encode(extensions.digest(request->>'token','sha256'),'hex');return '{}'; end if;
  if path='/api/assessment/report' and method='GET' then
+  if catalog and request->>'managementProtocol'='1' then selected_group:=nullif(b->>'groupId','');end if;
   if u.role<>'instructor' then perform litakova_pilot.fail('FORBIDDEN','Відомість доступна лише інструктору.');end if;
   target_test:=coalesce(nullif(b->>'testId',''),anchor_test);
   if not catalog and target_test is distinct from anchor_test then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест недоступний.');end if;
@@ -411,11 +420,11 @@ begin
   if not found then perform litakova_pilot.fail('NOT_FOUND','Іспит ще не налаштовано.');end if;
   return jsonb_build_object('reportProtocol',1,'attemptStatusProtocol',1,'userId',uid,'generatedAt',statement_timestamp(),
    'scope',t.source->>'title','test',litakova_pilot.test_for(t,u.role,false),
-   'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and c.group_id=selected_group),
+   'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group) and (not management or exists(select 1 from litakova_pilot.groups managed_group where managed_group.id=c.group_id and managed_group.managed))),
    'attempts',(select coalesce(jsonb_agg(jsonb_build_object('userId',attempt.user_id,'testId',attempt.test_id,
     'status',case when attempt.deadline<=statement_timestamp() then 'expired' else 'active' end) order by attempt.user_id),'[]')
     from litakova_pilot.attempts attempt join litakova_pilot.users member on member.id=attempt.user_id
-    where attempt.test_id=target_test and attempt.status='active' and member.role='cadet' and member.group_id=selected_group),
+    where attempt.test_id=target_test and attempt.status='active' and member.role='cadet' and (selected_group is null or member.group_id=selected_group)),
    'results',(select coalesce(jsonb_agg(result order by created_at,id),'[]') from litakova_pilot.results where litakova_pilot.result_in_scope(user_id,test_id,target_test,selected_group)));
  end if;
  if path='/api/assessment/answers/release' and method='POST' then
@@ -439,15 +448,15 @@ begin
   return jsonb_build_object('released',true,'test',litakova_pilot.test_for(t,u.role,false));
  end if;
  if path='/api/workspace' and method='GET' then
-  revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g where selected_group is null or g.id=selected_group),'[]')),
-   'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group)),'[]')) else 'own' end,
+  revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g where (selected_group is null or g.id=selected_group) and (not management or g.managed)),'[]')),
+   'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group) and (not management or exists(select 1 from litakova_pilot.groups managed_group where managed_group.id=c.group_id and managed_group.managed))),'[]')) else 'own' end,
    'tests','catalog-1:'||coalesce(selected_test,'all')||':'||coalesce((select md5(jsonb_agg(jsonb_build_array(test_row.id,test_row.revision) order by test_row.id)::text) from litakova_pilot.tests test_row where litakova_pilot.catalog_visible(test_row,u,selected_test,selected_group)),'empty')||':'||case when u.role='instructor' then (select count(*)::text from litakova_pilot.attempts where status='active' and deadline>statement_timestamp() and (selected_test is null or test_id=selected_test)) else '0' end,
    'results',coalesce(selected_test,'all')||':'||(select count(*)::text||':'||coalesce(sum((result->>'gradingRevision')::integer),0)::text from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));
   changes:='{}';
-  if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false)),'[]') from litakova_pilot.groups where selected_group is null or id=selected_group));end if;
+  if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',archived)),'[]') from litakova_pilot.groups where (selected_group is null or id=selected_group) and (not management or managed)));end if;
   if b->'known'->>'tests' is distinct from revisions->>'tests' then changes:=changes||jsonb_build_object('tests',(select coalesce(jsonb_agg(litakova_pilot.test_for(test_row,u.role,false) order by test_row.created_at,test_row.id),'[]') from litakova_pilot.tests test_row where litakova_pilot.catalog_visible(test_row,u,selected_test,selected_group)));end if;
   if b->'known'->>'results' is distinct from revisions->>'results' then changes:=changes||jsonb_build_object('results',(select coalesce(jsonb_agg(result order by created_at desc),'[]') from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));end if;
-  if u.role='instructor' and b->'known'->>'cadets' is distinct from revisions->>'cadets' then changes:=changes||jsonb_build_object('cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(x)),'[]') from litakova_pilot.users x where role='cadet' and (selected_group is null or x.group_id=selected_group)));end if;
+  if u.role='instructor' and b->'known'->>'cadets' is distinct from revisions->>'cadets' then changes:=changes||jsonb_build_object('cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(x)),'[]') from litakova_pilot.users x where role='cadet' and (selected_group is null or x.group_id=selected_group) and (not management or exists(select 1 from litakova_pilot.groups managed_group where managed_group.id=x.group_id and managed_group.managed))));end if;
   return jsonb_build_object('workspaceProtocol',1,'user',litakova_pilot.public_user(u),'changes',changes,'revisions',revisions,'snapshotStable',true,
    'resultTotal',(select count(*) from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)),'resultScope','all','examRecoveries','[]'::jsonb,
    'capabilities',jsonb_build_object('catalogManagement',catalog,'singleAssessment',not catalog and selected_test is not null,'writtenTests',catalog,'chunkedTests',catalog,'bulkAssignment',catalog,'reviewPresence',catalog,'fastTestStart',true,'singleAttempt',true,'multipleChoice',true,'examResume',true,'privateLocalStorage',true,'trainingResume',true,'testAccess',true,'pcAccountSync',true,'conditionalWorkspace',true));

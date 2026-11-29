@@ -84,6 +84,9 @@ if updates:
     change('web/app.js','function more(){return singleProfile(account(),user());}',
            '''function more(){return singleProfile(account(),user())+`<section class="panel settings-grid"><h2>Оновлення застосунку</h2><p>Windows · версія ${e(C.APP_VERSION)}</p><p id="update-message" role="status" aria-live="polite">${e(updateInfo.message||'Оновлення завантажуються автоматично й установлюються під час наступного запуску.')}</p><button data-action="check-update" ${updater.requested||updater.applying?'disabled':''}>Перевірити оновлення</button></section>`;}''')
 if mode['mode']=='catalog':change('web/core.js',"return {action:'api',method,path,token,body,","return {action:'api',catalogProtocol:1,method,path,token,body,")
+if mode['mode']=='catalog':
+    spec=importlib.util.spec_from_file_location('management_client',ROOT/'tools/management-client.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);module.apply(DEST)
+    change('web/core.js',"catalogProtocol:1,method,path,token,body,","catalogProtocol:1,managementProtocol:1,method,path,token,body,")
 (DEST/'client-mode.json').write_text(json.dumps(mode,indent=2)+'\n')
 # Startup recovery must never offer the stable production EXE as the pilot.
 boot=DEST/'web/boot.js'

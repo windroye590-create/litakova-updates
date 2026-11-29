@@ -1,0 +1,20 @@
+{
+  "version": "0.0.9",
+  "project": "htzcazedeekoleakdvfq",
+  "migration": "20261129183117_instructor_management",
+  "dataPreserved": [
+    "users including credentials and vault keys",
+    "groups",
+    "tests",
+    "attempts",
+    "results",
+    "documents"
+  ],
+  "allSixFingerprintsUnchanged": true,
+  "liveTransactionalProbePassed": true,
+  "probeRolledBack": true,
+  "retainedSyntheticProbeRows": 0,
+  "securityWarnings": 0,
+  "securityErrors": 0,
+  "privateTablesWithRLS": 15
+}
