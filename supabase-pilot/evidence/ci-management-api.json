@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-29T18:36:57.960Z",
+  "syntheticOnly": true,
+  "passed": 13,
+  "checks": [
+    "Instructors create distinct groups and duplicate names are rejected",
+    "Excel batch creation is atomic and a lost acknowledgement safely replays",
+    "Cadets and unauthenticated callers cannot administer people, progress or results",
+    "Archiving preserves users, blocks additions and supports revision-safe restoration",
+    "Blocking revokes existing sessions immediately and preserves credentials and vault keys",
+    "Password reset revokes sessions while preserving the private storage key",
+    "Transferred cadets retain old result groups and must finish active attempts first",
+    "Completed answers are corrected with a reason; originals and previous score remain immutable",
+    "Grading leases prevent answer changes; changing written text invalidates only its old grade",
+    "Original keys and amendment audit are never exposed before exam answer release",
+    "Cadet cards include historical results and idempotent instructor-only notes",
+    "Exam panel tracks saved progress, expiry and completion without leaking answers",
+    "Group-specific test access uses the actual learner group and keeps other cohorts closed"
+  ]
+}

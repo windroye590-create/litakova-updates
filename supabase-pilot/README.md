@@ -45,6 +45,18 @@
 перевірка на живому Supabase створює лише умовні записи в транзакції з
 `ROLLBACK`; вони не залишаються в робочій базі.
 
+Випуск 0.0.9 пройшов усі шість завдань
+[CI](https://github.com/windroye590-create/litakova-updates/actions/runs/46296196025),
+зокрема перевірки керування на чистому PostgreSQL, запуск та фактичне
+завантаження й встановлення з публічного GitHub у Windows. Локально пройшли
+13 сценаріїв API, 8 браузерних сценаріїв нових екранів, 5 перевірок міграції
+та перевірки імпорту Office і підписаного оновлювача. На живій базі всі
+шість контрольних відбитків попередніх даних залишилися незмінними;
+перевірочна транзакція відкотилася, попереджень безпеки Supabase немає.
+EXE SHA-256: `e22e596571abefda75b209a17fa46d61f97deedbd5ad6c0a6dd17409df098860`.
+Звіти: `evidence/management-release-0.0.9.json`,
+`evidence/management-live.json`, `evidence/management-windows-network-0.0.9.json`.
+
 Увімкнено автооновлення через окремий
 [канал Supabase](https://github.com/windroye590-create/litakova-updates/releases/tag/supabase-updates).
 Перевірка й завантаження відбуваються у фоні під час запуску та кожні 6 годин.

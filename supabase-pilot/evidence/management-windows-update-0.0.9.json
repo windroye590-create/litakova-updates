@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T18:37:15Z",
+  "version": "0.0.9",
+  "sha256": "e22e596571abefda75b209a17fa46d61f97deedbd5ad6c0a6dd17409df098860",
+  "checks": [
+    "Real Windows SHA-256 rejects a corrupted staged EXE and retains version6",
+    "Signed staged release is installed automatically on next startup by actual Windows helper",
+    "Previous executable remains available as a verified rollback copy",
+    "Existing profile data and stable commission files remain unchanged"
+  ],
+  "publicGitHubDownloadVerified": false
+}
