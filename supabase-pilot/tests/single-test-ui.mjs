@@ -127,7 +127,7 @@ assert w.sheetnames==['Відомість','Підсумки','Параметр�
 rows=list(w['Відомість'].iter_rows(min_row=4,values_only=True))
 assert len(rows)==int(sys.argv[2])
 assert any(r[5]==100 and r[6]==1 for r in rows)
-assert any(r[9]=='Не проходив' and r[5] is None for r in rows)
+assert any(r[9]=='Не розпочинав' and r[5] is None for r in rows)
 assert all(c.data_type!='f' for s in w for row in s for c in row)
 `,saved,String(fixture.expectedCadets||20)],{stdio:'pipe'});
  });

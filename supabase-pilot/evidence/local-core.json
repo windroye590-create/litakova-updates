@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T12:45:47.862Z",
+  "date": "2026-11-29T13:27:51.333Z",
   "backend": "local PostgreSQL 17",
   "checks": [
     "Real PBKDF2/HMAC challenge login for cadet and instructor",
@@ -11,7 +11,7 @@
     "Server documents enforce revisions, ownership and request idempotency",
     "Fifty answers grade and commit; repeated delivery preserves the original result",
     "A cadet cannot read another cadet’s review or workspace results",
-    "The unchanged exam controller starts, saves, transfers and fences the old PC",
+    "The pilot exam controller starts, saves, transfers and fences the old PC",
     "Native legacy authorization is bound to account, session and request nonce"
   ],
   "requestCount": 39

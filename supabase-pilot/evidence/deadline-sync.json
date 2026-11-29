@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T13:25:42.626Z",
+  "syntheticOnly": true,
+  "checks": [
+    "An answer selected 225 ms before the deadline is sent immediately after durable saving",
+    "Edits during an in-flight save drain the newest full checkpoint without concurrent requests",
+    "A busy discovery cannot swallow the urgent save queued behind it",
+    "Ordinary edits keep batching and expired attempts do not enqueue new answer saves",
+    "A failed disk save prevents network submission of an unrecorded request",
+    "Offline edits retain the latest answers, respect backoff and recover without duplicating flights"
+  ]
+}

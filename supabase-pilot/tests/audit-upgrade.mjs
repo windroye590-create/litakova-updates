@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {root,saveEvidence} from './support.mjs';
+if(process.env.PILOT_LIVE==='1')throw Error('Upgrade rehearsals use only the dedicated local Docker fixture.');
+const sql=query=>execFileSync('docker',['exec','-i','litakova-pilot-postgres','psql','-X','-At','-v','ON_ERROR_STOP=1','-U','postgres'],{input:query,encoding:'utf8'}).trim();
+const previous=execFileSync('git',['show','5aeba15:supabase-pilot/db/schema.sql'],{cwd:path.join(root,'..'),encoding:'utf8'});
+sql('drop function if exists public.litakova_pilot_api(jsonb);drop schema if exists litakova_pilot cascade;');sql(previous);sql(fs.readFileSync(path.join(root,'.private/seed.sql'),'utf8'));
+sql(`update litakova_pilot.settings set assessment_test_id='pilot-exam-50',assessment_group_id='pilot-group';
+insert into litakova_pilot.attempts(id,user_id,test_id,source,visible_test,mode,deadline)
+select 'audit-upgrade-attempt','pilot-cadet',id,source,litakova_pilot.test_for(t,'cadet',true),'exam',now()+interval '30 minutes' from litakova_pilot.tests t where id='pilot-exam-50';
+select (litakova_pilot.finalize(a,120)).id from litakova_pilot.attempts a where id='audit-upgrade-attempt';`);
+const fingerprint=()=>sql(`select jsonb_build_object('users',(select md5(string_agg(row_to_json(x)::text,',' order by id)) from litakova_pilot.users x),'tests',(select md5(string_agg(row_to_json(x)::text,',' order by id)) from litakova_pilot.tests x),'attempts',(select md5(string_agg(row_to_json(x)::text,',' order by id)) from litakova_pilot.attempts x),'results',(select md5(string_agg(row_to_json(x)::text,',' order by id)) from litakova_pilot.results x))`);
+const migration=path.join(root,'supabase/migrations/20261129132412_assessment_audit_fixes.sql'),upgrade=fs.readFileSync(migration,'utf8'),before=fingerprint();
+sql('begin;\n'+upgrade+'\ncommit;');assert.equal(fingerprint(),before);
+const first=sql("select encode(extensions.digest(prosrc,'sha256'),'hex') from pg_proc where oid='litakova_pilot.route(jsonb)'::regprocedure");
+sql('begin;\n'+upgrade+'\ncommit;');assert.equal(fingerprint(),before);assert.equal(sql("select encode(extensions.digest(prosrc,'sha256'),'hex') from pg_proc where oid='litakova_pilot.route(jsonb)'::regprocedure"),first);
+assert.equal(sql("select has_function_privilege('anon','litakova_pilot.route(jsonb)','execute') or has_function_privilege('authenticated','public.litakova_pilot_api(jsonb)','execute')"),'f');
+const stableResult=sql("select jsonb_array_length(litakova_pilot.review_reply(r,'cadet')->'review') from litakova_pilot.results r where attempt_id='audit-upgrade-attempt'");assert.equal(stableResult,'0');
+sql("create or replace function litakova_pilot.route(request jsonb) returns jsonb language sql security invoker set search_path='' as $$ select '{}'::jsonb $$;");
+assert.throws(()=>sql('begin;\n'+upgrade+'\ncommit;'),/Unexpected route version/);assert.equal(fingerprint(),before);
+const checks=['The 0.0.4 upgrade preserves every account, test, attempt and immutable grade','Repeating the upgrade preserves all rows and the same router','Client roles retain no privileged RPC access and cadet keys stay hidden','An unknown router version aborts the upgrade before changing data'];
+saveEvidence('audit-upgrade',{date:new Date().toISOString(),syntheticOnly:true,checks});checks.forEach(s=>console.log('PASS '+s));

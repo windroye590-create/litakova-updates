@@ -77,6 +77,16 @@ def apply(client):
  }
  if(page==='runner'"""
     text=text.replace(anchor,review,1);app.write_text(text)
+    # A deadline-sensitive checkpoint begins directly from the input event,
+    # while the controller persists locally before sending anything remotely.
+    old='a.run.answers=next;journal(runCheckpoint());scheduleSave();render();'
+    assert text.count(old)==1
+    text=text.replace(old,'a.run.answers=next;journal(runCheckpoint());scheduleSave();examSession.checkpointChanged().catch(()=>{});render();')
+    old="function tick(){if(!alive()||!user()||page!=='runner')return;"
+    assert text.count(old)==1
+    text=text.replace(old,old+"if(account().run?.examProtocol===1){const fields=$('.run-answers');if(fields)fields.disabled=!examSession.editable(account().run);}")
+    app.write_text(text)
+    shutil.copyfile(ROOT/'client/exam-session.js',web/'exam-session.js')
     shutil.copyfile(ROOT/'client/single-test-ui.js',web/'single-test-ui.js')
     shutil.copyfile(ROOT/'client/assessment-excel.js',web/'assessment-excel.js')
     # Extend the generated writer with per-sheet compact printing. Production

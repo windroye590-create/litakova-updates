@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-29T13:29:40.964Z",
+  "syntheticOnly": true,
+  "scenario": "pre-deadline-choice-is-counted",
+  "selectedBeforeDeadlineMs": 240,
+  "locallySelectedQuestions": 1,
+  "serverCorrect": 1,
+  "serverEarnedPoints": 2,
+  "expectedEarnedPoints": 2,
+  "completionObserved": true,
+  "checks": [
+    "An answer chosen before the deadline is retained by automatic completion in the actual generated app"
+  ]
+}

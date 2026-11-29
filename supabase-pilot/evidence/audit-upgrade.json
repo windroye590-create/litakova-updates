@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29T13:27:45.103Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The 0.0.4 upgrade preserves every account, test, attempt and immutable grade",
+    "Repeating the upgrade preserves all rows and the same router",
+    "Client roles retain no privileged RPC access and cadet keys stay hidden",
+    "An unknown router version aborts the upgrade before changing data"
+  ]
+}

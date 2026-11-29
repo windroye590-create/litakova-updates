@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {transport,login,uuid,C,answerMap,finishBody,credentials,saveEvidence} from './support.mjs';
 import {readWorkspace} from '../../source/web/workspace.js';
-import {createExamSession} from '../../source/web/exam-session.js';
+import {createExamSession} from '../client/exam-session.js';
 const net=transport(),{api}=net,checks=[];
 async function check(name,work){await work();checks.push(name);console.log('PASS '+name);}
 const rejection=(work,code)=>assert.rejects(work,error=>error.code===code,error=>String(error));
@@ -50,7 +50,7 @@ try{
   const w=await api('GET','/api/workspace',{},other.token);assert.ok(w.changes.results.every(r=>r.userId===other.user.id));
   assert.equal((await api('GET','/api/instructor/results/'+result.id+'/review',{},teacher.token)).result.id,result.id);
  });
- await check('The unchanged exam controller starts, saves, transfers and fences the old PC',async()=>{
+ await check('The pilot exam controller starts, saves, transfers and fences the old PC',async()=>{
   let state={},snapshot=null;const device1='device-'+uuid(),device2='device-'+uuid();
   const controller=(account,deviceId,completed)=>createExamSession({session:()=>cadet,account:()=>account,deviceId:()=>deviceId,
    rpc:(method,path,body,token)=>api(method,path,body,token),persist:async()=>{snapshot=structuredClone(account);},now:()=>performance.now(),completed});

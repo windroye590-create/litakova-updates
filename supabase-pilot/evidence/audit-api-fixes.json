@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T13:26:46.375Z",
+  "syntheticOnly": true,
+  "checks": [
+    "A fresh report distinguishes an untouched cadet from an active attempt without exposing answers",
+    "An expired attempt awaits finalization with blank grades instead of being labelled untaken",
+    "Finalization replaces the pending status with the committed grade without publishing answer keys",
+    "Missing, null, mistyped and oversized login fields return BAD_REQUEST rather than a database error",
+    "Missing document keys are rejected and a cadet still cannot open instructor drafts",
+    "Missing request method and path are rejected at the envelope boundary"
+  ]
+}

@@ -244,7 +244,7 @@ begin
   if uid is null or uid is distinct from request->>'userId' or coalesce(request->>'nonce','') !~ '^[a-f0-9]{64}$' then perform litakova_pilot.fail('FORBIDDEN','Доступ заборонено.'); end if;
   return jsonb_build_object('ok',true,'localStorageAuthorization',request->>'nonce');
  end if;
- if request->>'action' is distinct from 'api' or method not in ('GET','POST','DELETE') or path not like '/api/%' or jsonb_typeof(b) is distinct from 'object' then
+ if request->>'action' is distinct from 'api' or coalesce(method,'') not in ('GET','POST','DELETE') or coalesce(path,'') not like '/api/%' or jsonb_typeof(b) is distinct from 'object' then
   perform litakova_pilot.fail('BAD_REQUEST','Некоректний запит.'); end if;
  select assessment_test_id,assessment_group_id into selected_test,selected_group from litakova_pilot.settings;
  if method='GET' and path='/api/groups' then
@@ -252,7 +252,9 @@ begin
  end if;
  if method='POST' and path='/api/challenge' then
   wanted:=lower(trim(b->>'username'));
-  if length(wanted) not between 1 and 80 or length(coalesce(b->>'groupName',''))>80 then perform litakova_pilot.fail('BAD_REQUEST','Перевірте логін та групу.'); end if;
+  if jsonb_typeof(b->'username') is distinct from 'string' or length(coalesce(wanted,'')) not between 1 and 80 or
+   b ? 'groupName' and jsonb_typeof(b->'groupName') is distinct from 'string' or length(coalesce(b->>'groupName',''))>80 then
+   perform litakova_pilot.fail('BAD_REQUEST','Перевірте логін та групу.'); end if;
   if (select count(*) from litakova_pilot.challenges where username=wanted and created_at>now()-interval '1 minute')>=12 then
    perform litakova_pilot.fail('AUTH_CAPACITY','Забагато спроб входу. Зачекайте хвилину.'); end if;
   select * into u from litakova_pilot.users where lower(btrim(username))=wanted and active and
@@ -287,9 +289,13 @@ begin
   if u.role<>'instructor' then perform litakova_pilot.fail('FORBIDDEN','Відомість доступна лише інструктору.');end if;
   select * into t from litakova_pilot.tests where id=selected_test;
   if not found then perform litakova_pilot.fail('NOT_FOUND','Іспит ще не налаштовано.');end if;
-  return jsonb_build_object('reportProtocol',1,'userId',uid,'generatedAt',statement_timestamp(),
+  return jsonb_build_object('reportProtocol',1,'attemptStatusProtocol',1,'userId',uid,'generatedAt',statement_timestamp(),
    'scope',t.source->>'title','test',litakova_pilot.test_for(t,u.role,false),
    'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and c.group_id=selected_group),
+   'attempts',(select coalesce(jsonb_agg(jsonb_build_object('userId',attempt.user_id,'testId',attempt.test_id,
+    'status',case when attempt.deadline<=statement_timestamp() then 'expired' else 'active' end) order by attempt.user_id),'[]')
+    from litakova_pilot.attempts attempt join litakova_pilot.users member on member.id=attempt.user_id
+    where attempt.test_id=selected_test and attempt.mode='exam' and attempt.status='active' and member.role='cadet' and member.group_id=selected_group),
    'results',(select coalesce(jsonb_agg(result order by created_at,id),'[]') from litakova_pilot.results where litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));
  end if;
  if path='/api/assessment/answers/release' and method='POST' then
@@ -332,7 +338,9 @@ begin
  end if;
  if path='/api/account-state/document' and method in ('GET','POST') then
   doc_key:=b->>'key';
-  if not (u.role='cadet' and doc_key='training' or u.role='instructor' and doc_key='test-draft') then perform litakova_pilot.fail('FORBIDDEN','Ця чернетка недоступна.');end if;
+  if jsonb_typeof(b->'key') is distinct from 'string' or length(coalesce(doc_key,'')) not between 1 and 80 then
+   perform litakova_pilot.fail('BAD_REQUEST','Вкажіть коректний ключ чернетки.');end if;
+  if not coalesce((u.role='cadet' and doc_key='training' or u.role='instructor' and doc_key='test-draft'),false) then perform litakova_pilot.fail('FORBIDDEN','Ця чернетка недоступна.');end if;
   select * into d from litakova_pilot.documents where user_id=uid and documents.key=doc_key for update;
   if method='POST' then
    if not (b ? 'value') or jsonb_typeof(b->'value') not in ('object','null') or length((b->'value')::text)>1000000 or coalesce(b->>'requestId','')!~'^[A-Za-z0-9_-]{8,100}$' then perform litakova_pilot.fail('BAD_REQUEST','Некоректна чернетка.');end if;
