@@ -1,0 +1,13 @@
+{
+  "version": "0.0.6",
+  "file": "Litakova-Komisiia.exe",
+  "sourceCommit": "da4ab948b6bfcc73368ba805b34504fe1a638d5a",
+  "ciRun": "https://github.com/windroye590-create/litakova-updates/actions/runs/46289639684",
+  "exeSha256": "f987336d972025220369f9df0a49ee9977fae00776baf3b710b537c7cfea84a7",
+  "localRegressionChecks": 84,
+  "liveGatewayChecks": 5,
+  "liveTransactionVerifiedAndRolledBack": true,
+  "windowsNativeChecks": 5,
+  "existingCredentialsAndGradesPreserved": true,
+  "trialBrandingRemoved": true
+}

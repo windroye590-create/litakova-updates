@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-29T17:30:23.879Z",
+  "checks": [
+    "Existing instructor credentials still work and the developer label is no longer a pilot label",
+    "Live catalog contains only the actual renamed assessment and the 20 copied cadets",
+    "The normal editor accepts the existing 50-question assessment without changing its question data",
+    "Fresh Excel and the question bank load over the deployed Edge gateway without exposing assessment keys",
+    "The previous single-assessment client retains its selected assessment"
+  ],
+  "cohortCadets": 20,
+  "existingQuestionCount": 50,
+  "assessmentResults": 0
+}
