@@ -4,5 +4,13 @@
   "name": "Litakova",
   "organizationId": "uvuomnmzbqyagdogemze",
   "region": "eu-west-1",
-  "plan": "free"
+  "plan": "free",
+  "client": {
+    "mode": "single-exam",
+    "version": "0.0.2",
+    "versionCode": 2,
+    "executable": "Litakova-Single-Test.exe",
+    "profileDirectory": "LitakovaSingleTest",
+    "port": 18758
+  }
 }

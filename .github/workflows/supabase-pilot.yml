@@ -25,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: supabase-pilot-exe
-          path: supabase-pilot/build/client/build/Litakova-Supabase-Pilot.exe
+          path: supabase-pilot/build/client/build/*.exe
   windows:
     needs: build
     runs-on: windows-latest
@@ -39,9 +39,9 @@ jobs:
         with:
           name: supabase-pilot-exe
           path: pilot-artifact
-      - run: python supabase-pilot/tests/windows-pilot.py
-        env:
-          PILOT_EXE: pilot-artifact/Litakova-Supabase-Pilot.exe
+      - run: |
+          $env:PILOT_EXE = (Get-ChildItem pilot-artifact/*.exe).FullName
+          python supabase-pilot/tests/windows-pilot.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

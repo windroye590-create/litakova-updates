@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T10:00:14.638Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The catalog and instructor roster contain exactly one exam and the selected cohort",
+    "Unselected tests are hidden and cannot be started directly",
+    "An account outside the cohort cannot start or download the selected exam",
+    "A shuffled server snapshot omits the key and keeps the same order when resumed",
+    "Fifty complete answer sets score 100 points; retry keeps the same result",
+    "A partial two-answer selection receives zero points; weighted pass/fail is exact"
+  ]
+}

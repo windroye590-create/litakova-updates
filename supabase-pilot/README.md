@@ -1,15 +1,54 @@
-# Літакова: пілот Supabase
+# Літакова: один пробний іспит у Supabase
 
-Окремий дослідний проєкт для перевірки затримки «Почати» та «Завершити».
+Стан на 2026-11-29: окремий клієнт **Litakova-Single-Test.exe 0.0.2**
+показує лише **«Домаха DH-1»**: 50 питань, 60 хвилин, 2 бали за питання,
+максимум 100, прохідний поріг 75%. У питанні з двома правильними варіантами
+потрібно вибрати обидва. Питання й варіанти перемішуються один раз для
+спроби; після перезапуску їхній порядок і вже вибрані відповіді зберігаються.
+Одна спроба на курсанта. Час визначає сервер, а завершення і результат
+фіксуються однією транзакцією; повторне надсилання не дублює роботу.
+
+Три меню: тестування, результат, профіль. Курсант одразу бачить оцінку,
+бали, час і свою роботу. Інструктор бачить список 20 скопійованих курсантів,
+хто вже завершив, переглядає роботи та завантажує CSV для Excel.
+Курсантам підходять наявні логіни/паролі; інструкторський вхід пілота
+наведено лише у приватній інструкції. Результати цього іспиту зберігаються
+у Supabase; зворотної синхронізації в Google немає.
+
+Текст і ключі наявного Google-іспиту перенесені тільки до закритої бази
+цього пілота. У публічному Git та EXE їх немає. `tools/prepare-assessment.py`
+перевіряє приватний знімок, прибирає службові маркери й готує адитивну
+транзакцію активації. Активна спроба або конфлікт наявного іспиту
+зупиняють активацію. `db/upgrade-single-test.sql` перевіряє версії функцій
+перед зміною схеми. Попередні 7 умовних тестів та 203 результати збережені
+в базі й приховані з інтерфейсу одного іспиту.
+
+Нові перевірки: 6 локальних API-сценаріїв, 6 локальних браузерних,
+4 сценарії з реальним Supabase та 6 браузерних з реальним Supabase.
+Перевірено 74/100 і 100/100, питання з двома відповідями, відновлення
+25 відповідей після перезавантаження, втрату підтвердження завершення,
+автоматичну повторну доставку, CSV та перегляд інструктором.
+Для хмарної перевірки створено два окремі тимчасові акаунти; після неї
+видалено лише їхні записи. Усі 20 курсантів мають невикористану спробу.
+Реальні питання/відповіді й браузерні знімки не публікуються; докази
+без персональних даних — `evidence/live-single-test-*.json`.
+
+Новий клієнт використовує порт **18758** і папку **LitakovaSingleTest**.
+Автооновлення вимкнено. Попередній клієнт 0.0.1 і робоча програма
+мають інші порти/папки. Новий EXE не публікується в stable-канал.
+
+## Попередній пілот і виміри на умовних даних
+
+Початковий дослідний проєкт перевіряв затримки «Почати» та «Завершити».
 Робочий Google Apps Script, таблиці, `source/`, `updates.txt` та stable EXE не змінюються.
-Питання й початкові навантажувальні акаунти — умовні. Згодом за окремим
+Початкові питання й навантажувальні акаунти — умовні. Згодом за окремим
 запитом користувача скопійовано 20 курсантів та одну групу з робочої Google-бази.
 Збережено логіни (включно з регістром), імена, статус, дату створення та ті самі
 верифікатори паролів; службовий `b64:` префікс одного запису розпаковано без
 зміни ключових байтів. Google-базу не змінювали. Проєкт Razom не читається.
 Персональні дані й верифікатори у публічному Git відсутні.
 
-Стан на 2026-11-28: 29 локальних перевірок пройшли (11 API/контролер,
+На 2026-11-28: 29 локальних перевірок пройшли (11 API/контролер,
 5 PostgreSQL/доступ/таймер, 6 реальний інтерфейс Chromium, 7 Edge gateway).
 Далі 11 API/контролер і 6 браузерних сценаріїв пройшли з реальним Supabase.
 Користувач створив порожній проєкт **Litakova** (`htzcazedeekoleakdvfq`)
@@ -38,7 +77,7 @@ Security advisor: лише INFO про RLS без політик у закрит
 ні EXECUTE на privileged RPC. Performance advisor: INFO про ще не використані
 індекси нової бази ([пояснення](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index)).
 
-Сам Windows EXE пройшов 5 нативних перевірок: запуск, окремий порт/папка,
+Попередній Windows EXE 0.0.1 пройшов 5 нативних перевірок: запуск, окремий порт/папка,
 вимкнений updater, реальний WinHTTP запит до Supabase та передача відмови
 автентифікації. Canary у папці робочої програми залишився незмінним.
 [Успішний CI](https://github.com/windroye590-create/litakova-updates/actions/runs/46179056380).
@@ -70,10 +109,18 @@ docker run -d --name litakova-pilot-postgres -e POSTGRES_HOST_AUTH_METHOD=trust 
 node supabase-pilot/tools/seed.mjs
 python3 supabase-pilot/tools/local-db.py --initialize
 node supabase-pilot/tests/core.mjs
-python3 supabase-pilot/tools/prepare-client.py --local-fixture
+python3 supabase-pilot/tools/prepare-client.py --catalog-fixture --local-fixture
 LITAKOVA_CHROMIUM_EXECUTABLE=/usr/bin/chromium node supabase-pilot/tests/ui.mjs
 node supabase-pilot/tests/database.mjs
 node supabase-pilot/tests/edge.mjs
+python3 supabase-pilot/build/client/build_windows.py
+python3 supabase-pilot/tests/client.py
+
+# Окремий новий сценарій одного іспиту, тільки локальний Docker fixture:
+python3 supabase-pilot/tools/local-db.py --initialize
+node supabase-pilot/tests/single-test-api.mjs
+python3 supabase-pilot/tools/prepare-client.py
+LITAKOVA_CHROMIUM_EXECUTABLE=/usr/bin/chromium node supabase-pilot/tests/single-test-ui.mjs
 python3 supabase-pilot/build/client/build_windows.py
 python3 supabase-pilot/tests/client.py
 ```
@@ -96,13 +143,11 @@ EXE з такого запуску перевіряє пакування, але
 advisors. Зберегти endpoint у `.private/project.json`, формат:
 `{"endpoint":"https://PROJECT_REF.supabase.co/functions/v1/pilot-api"}`.
 
-```sh
-PILOT_LIVE=1 node supabase-pilot/tests/core.mjs
-python3 supabase-pilot/tools/prepare-client.py
-PILOT_LIVE=1 LITAKOVA_CHROMIUM_EXECUTABLE=/usr/bin/chromium node supabase-pilot/tests/ui.mjs
-PILOT_LIVE=1 node supabase-pilot/tests/load.mjs
-python3 supabase-pilot/build/client/build_windows.py
-```
+Після активації одного реального іспиту старі `core.mjs`, `ui.mjs` і `load.mjs`
+для каталогу умовних тестів не запускати проти хмари. `single-test-ui.mjs`
+допускає live-перевірку лише з явно переданим приватним fixture двох
+тимчасових акаунтів (`PILOT_ASSESSMENT_FIXTURE`, `temporaryAccountsOnly`).
+Знімки та подробиці помилок такої перевірки пишуться лише до `.private/`.
 
 Не запускати production `release.yml` для цього пілота. Не переносити дані
 тестів або історію результатів без окремої перевірки сумісності/відновлення/резервних копій.

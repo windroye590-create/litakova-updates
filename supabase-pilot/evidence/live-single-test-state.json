@@ -1,0 +1,160 @@
+{
+  "date": "2026-11-29T10:08:20.836Z",
+  "assessment_test_id": "single-exam-google-1788259308452",
+  "selected_cadets": 20,
+  "questions": 50,
+  "minutes": 60,
+  "pass_percent": 75,
+  "maximum_points": 100,
+  "temporary_accounts": 0,
+  "real_exam_results": 0,
+  "preserved_old_results": 203,
+  "copied_cadet_attempts": 0,
+  "sourceSha256": "80ae0aeb62402de541ddeed64861a86fb10e39f8bc28fdc21b2c98e1a1e96050",
+  "productionGoogleWritten": false,
+  "stableReleaseWritten": false,
+  "securityAdvisors": {
+    "lints": [
+      {
+        "name": "rls_enabled_no_policy",
+        "title": "RLS Enabled No Policy",
+        "level": "INFO",
+        "facing": "EXTERNAL",
+        "categories": [
+          "SECURITY"
+        ],
+        "description": "Detects cases where row level security (RLS) has been enabled on a table but no RLS policies have been created.",
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy",
+        "count": 9,
+        "findings": [
+          {
+            "detail": "Table \\`litakova_pilot.attempts\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "attempts",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.challenges\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "challenges",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.documents\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "documents",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.groups\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "groups",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.results\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "results",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.sessions\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "sessions",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.settings\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "settings",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.tests\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "tests",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          },
+          {
+            "detail": "Table \\`litakova_pilot.users\\` has RLS enabled, but no policies exist",
+            "metadata": {
+              "name": "users",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:05:12.711Z"
+          }
+        ]
+      }
+    ]
+  },
+  "performanceAdvisors": {
+    "lints": [
+      {
+        "name": "unused_index",
+        "title": "Unused Index",
+        "level": "INFO",
+        "facing": "EXTERNAL",
+        "categories": [
+          "PERFORMANCE"
+        ],
+        "description": "Detects if an index has never been used and may be a candidate for removal.",
+        "remediation": "https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index",
+        "count": 3,
+        "findings": [
+          {
+            "detail": "Index \\`sessions_user_idx\\` on table \\`litakova_pilot.sessions\\` has not been used",
+            "metadata": {
+              "name": "sessions",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:07:34.528Z"
+          },
+          {
+            "detail": "Index \\`settings_assessment_test_idx\\` on table \\`litakova_pilot.settings\\` has not been used",
+            "metadata": {
+              "name": "settings",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:07:34.528Z"
+          },
+          {
+            "detail": "Index \\`settings_assessment_group_idx\\` on table \\`litakova_pilot.settings\\` has not been used",
+            "metadata": {
+              "name": "settings",
+              "type": "table",
+              "schema": "litakova_pilot"
+            },
+            "observed_at": "2026-11-29T10:07:34.528Z"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -72,8 +72,13 @@ create table litakova_pilot.documents (
 );
 create table litakova_pilot.settings (
  id boolean primary key default true check(id),
- fake_salt_key bytea not null default extensions.gen_random_bytes(32)
+ fake_salt_key bytea not null default extensions.gen_random_bytes(32),
+ assessment_test_id text references litakova_pilot.tests(id),
+ assessment_group_id text references litakova_pilot.groups(id),
+ check ((assessment_test_id is null)=(assessment_group_id is null))
 );
+create index settings_assessment_test_idx on litakova_pilot.settings(assessment_test_id);
+create index settings_assessment_group_idx on litakova_pilot.settings(assessment_group_id);
 insert into litakova_pilot.settings(id) values(true);
 
 alter table litakova_pilot.groups enable row level security;
@@ -158,35 +163,54 @@ begin
  return normalized;
 end $$;
 
+create function litakova_pilot.result_in_scope(owner_id text,test_id text,selected_test text,selected_group text) returns boolean
+language sql stable security invoker set search_path='' as $$
+ select (selected_test is null or test_id=selected_test) and
+ (selected_group is null or exists(select 1 from litakova_pilot.users u where u.id=owner_id and u.group_id=selected_group and u.role='cadet'))
+$$;
+
+-- Randomize the sanitized snapshot once; ownership transfer reuses its order.
+create function litakova_pilot.shuffle_test(test jsonb) returns jsonb
+language sql volatile security invoker set search_path='' as $$
+ select (test-'questions')||jsonb_build_object('questions',
+ (select jsonb_agg((qq.question-'answers')||jsonb_build_object('answers',
+  (select jsonb_agg(aa.answer order by case when coalesce((test->>'randomizeAnswers')::boolean,false) then random() else aa.position::double precision end)
+   from jsonb_array_elements(qq.question->'answers') with ordinality aa(answer,position)))
+  order by case when coalesce((test->>'randomizeQuestions')::boolean,false) then random() else qq.position::double precision end)
+ from jsonb_array_elements(test->'questions') with ordinality qq(question,position)))
+$$;
+
 -- Grading + immutable result + attempt completion commit in ONE transaction.
 create function litakova_pilot.finalize(a litakova_pilot.attempts, duration integer) returns litakova_pilot.results
 language plpgsql security invoker set search_path='' as $$
 declare u litakova_pilot.users; r litakova_pilot.results; q jsonb; correct_ids jsonb; selected jsonb;
- review jsonb:='[]'; correct integer:=0; count integer:=0; score integer; passed boolean; rid text:=gen_random_uuid()::text;
+ review jsonb:='[]'; correct integer:=0; count integer:=0; earned integer:=0; maximum integer:=0; points integer; score integer; passed boolean; rid text:=gen_random_uuid()::text;
 begin
  select * into r from litakova_pilot.results where attempt_id=a.id;
  if found then return r; end if;
  select * into u from litakova_pilot.users where id=a.user_id;
  for q in select * from jsonb_array_elements(a.source->'questions') loop
-  count:=count+1;
+  count:=count+1;points:=coalesce((q->>'maxPoints')::integer,1);
+  if points not between 1 and 100 then perform litakova_pilot.fail('BAD_TEST','Некоректні бали питання.');end if;
+  maximum:=maximum+points;
   select coalesce(jsonb_agg(v->>'id' order by v->>'id'),'[]') into correct_ids from jsonb_array_elements(q->'answers') v where v->>'isCorrect'='true';
   selected:=coalesce(a.answers->(q->>'id'),'[]'::jsonb);
-  if selected=correct_ids then correct:=correct+1; end if;
+  if selected=correct_ids then correct:=correct+1;earned:=earned+points;end if;
   review:=review||jsonb_build_array(jsonb_build_object('questionId',q->>'id','questionText',q->>'text','type','choice',
    'answers',(q->'answers'),'correctAnswerIds',correct_ids,'selectedAnswerIds',selected,
    'correctAnswerId',coalesce(correct_ids->>0,'0'),'selectedAnswerId',coalesce(selected->>0,'0'),
    'selectedAnswerText',coalesce((select string_agg(option->>'text','; ' order by option->>'id') from jsonb_array_elements(q->'answers') option where selected ? (option->>'id')),'Без відповіді'),
    'correctAnswerText',(select string_agg(option->>'text','; ' order by option->>'id') from jsonb_array_elements(q->'answers') option where correct_ids ? (option->>'id')),
    'correct',selected=correct_ids,'isCorrect',selected=correct_ids,'explanation',coalesce(q->>'explanation',''),
-   'maxPoints',1,'earnedPoints',case when selected=correct_ids then 1 else 0 end));
+   'maxPoints',points,'earnedPoints',case when selected=correct_ids then points else 0 end));
  end loop;
- score:=round(100.0*correct/count); passed:=score>=coalesce((a.source->>'passingPercent')::integer,70);
+ score:=round(100.0*earned/maximum); passed:=score>=coalesce((a.source->>'passingPercent')::integer,70);
  insert into litakova_pilot.results(id,user_id,test_id,attempt_id,result,review)
  values(rid,u.id,a.test_id,a.id,jsonb_build_object('id',rid,'userId',u.id,'userName',u.full_name,
  'groupName',litakova_pilot.public_user(u)->>'groupName','testId',a.test_id,'testTitle',a.source->>'title',
  'score',score,'correct',correct,'total',count,'durationSeconds',greatest(1,least(duration,86400)),
  'completedAt',statement_timestamp(),'passed',passed,'examExitCount',a.exit_count,'examPinned',false,
- 'gradingStatus','graded','earnedPoints',correct,'maxPoints',count,'choiceTotal',count,'pendingWritten',0,'gradingRevision',0),review)
+ 'gradingStatus','graded','earnedPoints',earned,'maxPoints',maximum,'choiceTotal',count,'pendingWritten',0,'gradingRevision',0),review)
  returning * into r;
  update litakova_pilot.attempts set status='completed',revision=revision+1 where id=a.id;
  return r;
@@ -201,6 +225,7 @@ declare
  nonce text; salt text; token text; doc_key text; body_digest text; wanted text; device text; rid text;
  rows jsonb; changes jsonb; revisions jsonb; cursor text; v jsonb; answers jsonb; item jsonb;
  expected integer; duration integer; checkpoint jsonb; seconds integer;
+ selected_test text; selected_group text;
 begin
  if request->>'action'='local-storage-authorize' then
   select s.user_id into uid from litakova_pilot.sessions s join litakova_pilot.users user_row on user_row.id=s.user_id and user_row.active where token_hash=encode(extensions.digest(coalesce(request->>'token',''),'sha256'),'hex') and expires_at>now();
@@ -209,8 +234,9 @@ begin
  end if;
  if request->>'action' is distinct from 'api' or method not in ('GET','POST','DELETE') or path not like '/api/%' or jsonb_typeof(b) is distinct from 'object' then
   perform litakova_pilot.fail('BAD_REQUEST','Некоректний запит.'); end if;
+ select assessment_test_id,assessment_group_id into selected_test,selected_group from litakova_pilot.settings;
  if method='GET' and path='/api/groups' then
-  return jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false) order by name),'[]') from litakova_pilot.groups));
+  return jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false) order by name),'[]') from litakova_pilot.groups where selected_group is null or id=selected_group));
  end if;
  if method='POST' and path='/api/challenge' then
   wanted:=lower(trim(b->>'username'));
@@ -246,18 +272,18 @@ begin
  if path='/api/logout' and method='POST' then
   delete from litakova_pilot.sessions where token_hash=encode(extensions.digest(request->>'token','sha256'),'hex');return '{}'; end if;
  if path='/api/workspace' and method='GET' then
-  revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g),'[]')),
-   'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet'),'[]')) else 'own' end,
-   'tests',(select coalesce(sum(revision),0)::text from litakova_pilot.tests),
-   'results',(select count(*)::text from litakova_pilot.results where u.role='instructor' or user_id=uid));
+  revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g where selected_group is null or g.id=selected_group),'[]')),
+   'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group)),'[]')) else 'own' end,
+   'tests',coalesce(selected_test,'all')||':'||(select coalesce(sum(revision),0)::text from litakova_pilot.tests where selected_test is null or id=selected_test),
+   'results',coalesce(selected_test,'all')||':'||(select count(*)::text from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));
   changes:='{}';
-  if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false)),'[]') from litakova_pilot.groups));end if;
-  if b->'known'->>'tests' is distinct from revisions->>'tests' then changes:=changes||jsonb_build_object('tests',(select coalesce(jsonb_agg(litakova_pilot.test_for(test_row,u.role,false) order by test_row.created_at,test_row.id),'[]') from litakova_pilot.tests test_row where source->>'published'='true'));end if;
-  if b->'known'->>'results' is distinct from revisions->>'results' then changes:=changes||jsonb_build_object('results',(select coalesce(jsonb_agg(result order by created_at desc),'[]') from litakova_pilot.results where u.role='instructor' or user_id=uid));end if;
-  if u.role='instructor' and b->'known'->>'cadets' is distinct from revisions->>'cadets' then changes:=changes||jsonb_build_object('cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(x)),'[]') from litakova_pilot.users x where role='cadet'));end if;
+  if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false)),'[]') from litakova_pilot.groups where selected_group is null or id=selected_group));end if;
+  if b->'known'->>'tests' is distinct from revisions->>'tests' then changes:=changes||jsonb_build_object('tests',(select coalesce(jsonb_agg(litakova_pilot.test_for(test_row,u.role,false) order by test_row.created_at,test_row.id),'[]') from litakova_pilot.tests test_row where source->>'published'='true' and (selected_test is null or test_row.id=selected_test) and (u.role='instructor' or selected_group is null or u.group_id=selected_group)));end if;
+  if b->'known'->>'results' is distinct from revisions->>'results' then changes:=changes||jsonb_build_object('results',(select coalesce(jsonb_agg(result order by created_at desc),'[]') from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));end if;
+  if u.role='instructor' and b->'known'->>'cadets' is distinct from revisions->>'cadets' then changes:=changes||jsonb_build_object('cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(x)),'[]') from litakova_pilot.users x where role='cadet' and (selected_group is null or x.group_id=selected_group)));end if;
   return jsonb_build_object('workspaceProtocol',1,'user',litakova_pilot.public_user(u),'changes',changes,'revisions',revisions,'snapshotStable',true,
-   'resultTotal',(select count(*) from litakova_pilot.results where u.role='instructor' or user_id=uid),'resultScope','all','examRecoveries','[]'::jsonb,
-   'capabilities',jsonb_build_object('fastTestStart',true,'singleAttempt',true,'multipleChoice',true,'examResume',true,'privateLocalStorage',true,'trainingResume',true,'testAccess',true,'pcAccountSync',true,'conditionalWorkspace',true));
+   'resultTotal',(select count(*) from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)),'resultScope','all','examRecoveries','[]'::jsonb,
+   'capabilities',jsonb_build_object('singleAssessment',selected_test is not null,'fastTestStart',true,'singleAttempt',true,'multipleChoice',true,'examResume',true,'privateLocalStorage',true,'trainingResume',true,'testAccess',true,'pcAccountSync',true,'conditionalWorkspace',true));
  end if;
  if path='/api/account-state' and method='GET' then
   select coalesce(sum(revision),0)::text into cursor from litakova_pilot.documents where user_id=uid;
@@ -288,7 +314,9 @@ begin
   return jsonb_build_object('accountSyncProtocol',1,'userId',uid,'document',case when d.user_id is null then jsonb_build_object('key',doc_key,'revision',0,'value',null) else litakova_pilot.doc(d) end);
  end if;
  if path ~ '^/api/tests/[^/]+(/start)?$' and method in ('GET','POST') then
-  wanted:=split_part(path,'/',4);select * into t from litakova_pilot.tests where id=wanted and source->>'published'='true';
+  wanted:=split_part(path,'/',4);
+  if selected_test is not null and (wanted<>selected_test or u.role='cadet' and u.group_id is distinct from selected_group) then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест недоступний для вашої групи.');end if;
+  select * into t from litakova_pilot.tests where id=wanted and source->>'published'='true';
   if not found then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест недоступний.');end if;
   if method='GET' then return jsonb_build_object('test',litakova_pilot.test_for(t,u.role,true));end if;
   if u.role<>'cadet' or path not like '%/start' or t.source->>'mode'<>'training' then perform litakova_pilot.fail('FORBIDDEN','Дію заборонено.');end if;
@@ -326,13 +354,14 @@ begin
  if path ~ '^/api/exam-session(/(start|claim|save|finish|release))?$' then
   if u.role<>'cadet' then perform litakova_pilot.fail('FORBIDDEN','Лише для курсанта.');end if;
   if method='GET' and path='/api/exam-session' then
-   select * into a from litakova_pilot.attempts where user_id=uid and mode='exam' order by started_at desc,id desc limit 1;
+   select * into a from litakova_pilot.attempts where user_id=uid and mode='exam' and (selected_test is null or test_id=selected_test or status='active') order by started_at desc,id desc limit 1;
    return litakova_pilot.exam_reply(a,uid);
   end if;
   if method<>'POST' then perform litakova_pilot.fail('NOT_FOUND','Дію не знайдено.');end if;
   device:=b->>'deviceId';rid:=b->>'requestId';
   if coalesce(device,'')!~'^[A-Za-z0-9_-]{8,100}$' or coalesce(rid,'')!~'^[A-Za-z0-9_-]{8,100}$' then perform litakova_pilot.fail('BAD_REQUEST','Некоректний ключ пристрою або запиту.');end if;
   if path='/api/exam-session/start' then
+   if selected_test is not null and (b->>'testId' is distinct from selected_test or u.group_id is distinct from selected_group) then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест недоступний для вашої групи.');end if;
    select * into a from litakova_pilot.attempts where user_id=uid and mode='exam' and status='active' for update;
    if a.id is null then
     select * into t from litakova_pilot.tests where id=b->>'testId' and source->>'mode'='exam' and source->>'published'='true';
@@ -340,7 +369,7 @@ begin
     if not t.open then perform litakova_pilot.fail('TEST_CLOSED','Дочекайтеся відкриття іспиту.');end if;
     if exists(select 1 from litakova_pilot.results where user_id=uid and test_id=t.id) then perform litakova_pilot.fail('ALREADY_COMPLETED','Іспит уже завершено.');end if;
     insert into litakova_pilot.attempts(id,user_id,test_id,source,visible_test,mode,owner_id,claim_id,deadline)
-     values('exam-'||gen_random_uuid(),uid,t.id,t.source,litakova_pilot.test_for(t,u.role,true),'exam',device,rid,now()+make_interval(mins=>(t.source->>'durationMinutes')::integer)) returning * into a;
+     values('exam-'||gen_random_uuid(),uid,t.id,t.source,litakova_pilot.shuffle_test(litakova_pilot.test_for(t,u.role,true)),'exam',device,rid,now()+make_interval(mins=>(t.source->>'durationMinutes')::integer)) returning * into a;
    end if;
   else
    select * into a from litakova_pilot.attempts where id=b->>'submissionId' and user_id=uid and mode='exam' for update;

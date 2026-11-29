@@ -4,7 +4,8 @@ assert os.name=='nt'
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 exe=pathlib.Path(os.environ['PILOT_EXE']).resolve()
 local=pathlib.Path(os.environ['LOCALAPPDATA'])
-pilot=local/'LitakovaSupabasePilot';production=local/'LitakovaKomisiiaPC'
+mode=json.loads((ROOT/'project.json').read_text()).get('client',{'profileDirectory':'LitakovaSupabasePilot','port':18757,'version':'0.0.1'})
+pilot=local/mode['profileDirectory'];production=local/'LitakovaKomisiiaPC'
 production.mkdir(exist_ok=True);canary=production/'pilot-isolation-canary.txt'
 canary.write_text('untouched-production-fixture',encoding='utf8')
 before={p.name:p.read_bytes() for p in production.iterdir() if p.is_file()}
@@ -18,19 +19,19 @@ try:
         if time.monotonic()>end:raise TimeoutError('No isolated pilot launch file')
         time.sleep(.1)
     url=launch.read_text(encoding='utf-16le').rstrip('\x00')
-    match=re.fullmatch(r'http://127\.0\.0\.1:18757/\?key=([a-f0-9]{64})',url)
+    match=re.fullmatch(r'http://127\.0\.0\.1:'+str(mode['port'])+r'/\?key=([a-f0-9]{64})',url)
     assert match,'Unexpected pilot origin'
-    key=match.group(1);origin='http://127.0.0.1:18757'
+    key=match.group(1);origin='http://127.0.0.1:'+str(mode['port'])
     def call(route,body=None):
         request=urllib.request.Request(origin+route,data=None if body is None else json.dumps(body).encode(),headers={'X-LK-Key':key,'Content-Type':'application/json'},method='GET' if body is None else 'POST')
         with opener.open(request,timeout=60) as reply:return json.load(reply)
     clock=call('/clock');assert clock['storageProtocol']==2
-    checks.append('Actual Windows x64 EXE starts on isolated port18757 with native storage protocol2')
+    checks.append('Actual Windows x64 EXE starts on isolated port'+str(mode['port'])+' with native storage protocol2')
     window='01234567-89ab-4cde-8123-456789abcdef';assert call('/window/open',{'windowId':window})['ok']
-    update=call('/updates/check',{});assert update['currentVersion']=='0.0.1' and update['state']==2
-    assert 'пілот' in update['message'].lower();checks.append('Native updater is disabled and reports the pilot version')
+    update=call('/updates/check',{});assert update['currentVersion']==mode['version'] and update['state']==2
+    assert 'вимкнено' in update['message'].lower();checks.append('Native updater is disabled and reports the pilot version')
     reply=call('/rpc',{'action':'api','method':'GET','path':'/api/groups','body':{}})
-    assert reply['ok'] and reply['pilot'] and any(group['id']=='pilot-group' for group in reply['groups'])
+    assert reply['ok'] and reply['pilot'] and reply['groups'] and all(group.get('id') for group in reply['groups'])
     checks.append('Native WinHTTP HTTPS relay reaches the deployed Supabase Edge Function')
     denied=call('/rpc',{'action':'api','method':'GET','path':'/api/workspace','body':{}})
     assert denied['code']=='SESSION_EXPIRED';checks.append('Native relay preserves server authentication failures')

@@ -1,13 +1,13 @@
 {
-  "date": "2026-11-28",
-  "file": "Litakova-Supabase-Pilot.exe",
-  "bytes": 3178521,
-  "sha256": "b43aae43f38d1cd5a2fd015a77a166820137f835742c99f885ec2c57a09326c4",
+  "date": "2026-11-29T10:07:33.906183+00:00",
+  "file": "Litakova-Single-Test.exe",
+  "bytes": 3175052,
+  "sha256": "b65bbfafe98efdbab7996343d5a9f070150acd0da0db6ec3eef41112e83896d4",
   "liveProjectConfigured": true,
   "checks": [
     "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",
     "embedded web assets match the generated client",
-    "separate port 18757 and profile LitakovaSupabasePilot",
+    "separate port 18758 and profile LitakovaSingleTest",
     "fixed Supabase HTTPS backend; Google relay absent",
     "stable update downloader and installer absent"
   ]
