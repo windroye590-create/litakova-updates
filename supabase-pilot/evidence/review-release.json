@@ -1,0 +1,14 @@
+{
+  "date": "2026-11-29T12:55:10.513Z",
+  "syntheticOnly": true,
+  "parallelDatabaseConnections": true,
+  "checks": [
+    "The fresh instructor report contains the whole cohort and only the selected exam",
+    "Cadets receive the immediate grade but no keys through finish, discovery, either review path or replay",
+    "A cadet cannot publish keys and a running exam prevents teacher publication",
+    "Expired checkpoints remain pending until the instructor closes the exam",
+    "Admission and publication serialize: either the new start wins or admission is closed",
+    "Publication is idempotent, closes new admission, reveals only authorized work and grades expired answers",
+    "An expired finish commits while publication waits for its attempt row, without an FK-lock deadlock"
+  ]
+}

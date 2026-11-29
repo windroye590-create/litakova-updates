@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T10:05:46.234Z",
+  "date": "2026-11-29T12:48:40.140Z",
   "temporaryAccountsOnly": true,
   "realQuestionContentPublished": false,
   "questions": 50,
@@ -10,11 +10,11 @@
     "The live catalog contains the selected real exam and the 20 copied cadets plus two temporary QA accounts",
     "Old synthetic tests stay hidden and cannot be downloaded",
     "The live real exam uses a server deadline and exact-set grading: 37 correct answers earn 74/100, below 75%",
-    "Repeated finish returns the same committed result"
+    "Repeated finish returns the same committed result; cadet keys and instructor controls stay protected"
   ],
   "timings": {
-    "startMs": 478,
-    "finishMs": 583
+    "startMs": 502,
+    "finishMs": 249
   },
   "measurement": "One temporary account through the cloud HTTPS proxy; not a load test or a Windows-PC benchmark."
 }

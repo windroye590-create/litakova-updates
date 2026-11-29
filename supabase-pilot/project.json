@@ -7,8 +7,8 @@
   "plan": "free",
   "client": {
     "mode": "single-exam",
-    "version": "0.0.3",
-    "versionCode": 3,
+    "version": "0.0.4",
+    "versionCode": 4,
     "executable": "Litakova-Single-Test.exe",
     "profileDirectory": "LitakovaSingleTest",
     "port": 18758

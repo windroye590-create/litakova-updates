@@ -1,0 +1,9 @@
+{
+  "date": "2026-11-29T12:55:51.681Z",
+  "syntheticOnly": true,
+  "checks": [
+    "The guarded upgrade preserves all accounts, exams and the immutable existing grade/review",
+    "The selected assessment starts with hidden cadet keys",
+    "Repeating the upgrade preserves an already published/closed exam"
+  ]
+}

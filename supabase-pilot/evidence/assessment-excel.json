@@ -1,0 +1,10 @@
+{
+  "date": "2026-11-29T12:51:08.052Z",
+  "syntheticOnly": true,
+  "checks": [
+    "Stable user IDs distinguish namesakes; zero and missing results are different",
+    "Weighted grade boundaries, cohort counts and completed-only averages are exact",
+    "The model rejects duplicate or foreign results without mutating its input",
+    "Openpyxl reads the generated workbook, typed percentages/dates and literal formula-like names; no macros or external links"
+  ]
+}

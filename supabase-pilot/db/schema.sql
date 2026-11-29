@@ -36,6 +36,7 @@ create table litakova_pilot.sessions (
 create index sessions_user_idx on litakova_pilot.sessions(user_id);
 create table litakova_pilot.tests (
  id text primary key, source jsonb not null, open boolean not null default true,
+ answers_released boolean not null default false, answers_released_at timestamptz,
  revision integer not null default 1, created_at timestamptz not null default now(),
  check (source->>'mode' in ('training','exam')),
  check (jsonb_array_length(source->'questions') between 1 and 200)
@@ -114,7 +115,18 @@ create function litakova_pilot.test_for(t litakova_pilot.tests, role text, full_
 language sql stable security invoker set search_path='' as $$
  select (case when full_test then case when role='instructor' then t.source else litakova_pilot.safe_test(t.source) end else t.source-'questions' end)
  || jsonb_build_object('id',t.id,'questionCount',jsonb_array_length(t.source->'questions'),
+ 'answersReleased',t.answers_released,'answersReleasedAt',t.answers_released_at,
+ 'activeAttempts',case when role='instructor' then (select count(*) from litakova_pilot.attempts a where a.test_id=t.id and a.status='active' and a.deadline>statement_timestamp()) else null end,
  'access',jsonb_build_object('protocol',1,'open',t.open,'revision',t.revision,'defaultOpen',t.open,'groupOverrides','[]'::jsonb))
+$$;
+-- Only the active single-exam assessment delays cadet answer keys. Legacy
+-- synthetic catalog/training behavior is retained for independent fixtures.
+create function litakova_pilot.review_reply(r litakova_pilot.results, viewer_role text) returns jsonb
+language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('result',r.result,'review',case when allowed then r.review else '[]'::jsonb end,
+ 'reviewAvailable',allowed,'answersReleased',allowed)
+ from (select viewer_role='instructor' or s.assessment_test_id is distinct from r.test_id or t.answers_released as allowed
+ from litakova_pilot.settings s join litakova_pilot.tests t on t.id=r.test_id) access
 $$;
 create function litakova_pilot.doc(d litakova_pilot.documents) returns jsonb
 language sql stable security invoker set search_path='' as $$
@@ -132,7 +144,7 @@ begin
  'ownerId',a.owner_id,'fence',a.fence,'claimId',a.claim_id,'answers',a.answers,'index',a.question_index,'exitCount',a.exit_count) end));
  if a.status='completed' then
   select * into r from litakova_pilot.results where attempt_id=a.id;
-  out:=out||jsonb_build_object('completion',jsonb_build_object('result',r.result,'review',r.review,'alreadyAccepted',true));
+  out:=out||jsonb_build_object('completion',litakova_pilot.review_reply(r,'cadet')||jsonb_build_object('alreadyAccepted',true));
  end if;
  return out;
 end $$;
@@ -271,10 +283,38 @@ begin
  if path='/api/local-storage/key' and method='GET' then return jsonb_build_object('localStorageProtocol',2,'userId',uid,'key',u.vault_key); end if;
  if path='/api/logout' and method='POST' then
   delete from litakova_pilot.sessions where token_hash=encode(extensions.digest(request->>'token','sha256'),'hex');return '{}'; end if;
+ if path='/api/assessment/report' and method='GET' then
+  if u.role<>'instructor' then perform litakova_pilot.fail('FORBIDDEN','Відомість доступна лише інструктору.');end if;
+  select * into t from litakova_pilot.tests where id=selected_test;
+  if not found then perform litakova_pilot.fail('NOT_FOUND','Іспит ще не налаштовано.');end if;
+  return jsonb_build_object('reportProtocol',1,'userId',uid,'generatedAt',statement_timestamp(),
+   'scope',t.source->>'title','test',litakova_pilot.test_for(t,u.role,false),
+   'cadets',(select coalesce(jsonb_agg(litakova_pilot.public_user(c) order by c.full_name,c.id),'[]') from litakova_pilot.users c where c.role='cadet' and c.group_id=selected_group),
+   'results',(select coalesce(jsonb_agg(result order by created_at,id),'[]') from litakova_pilot.results where litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));
+ end if;
+ if path='/api/assessment/answers/release' and method='POST' then
+  if u.role<>'instructor' then perform litakova_pilot.fail('FORBIDDEN','Правильні відповіді відкриває інструктор.');end if;
+  if selected_test is null or b->>'testId' is distinct from selected_test then perform litakova_pilot.fail('TEST_NOT_FOUND','Іспит недоступний.');end if;
+  -- Serialize admission and publication. A start cannot slip between the
+  -- active-attempt check and closing admission to the exam.
+  perform pg_advisory_xact_lock(hashtextextended(selected_test,174));
+  select * into t from litakova_pilot.tests where id=selected_test for no key update;
+  if t.answers_released then return jsonb_build_object('released',true,'test',litakova_pilot.test_for(t,u.role,false));end if;
+  if coalesce((b->>'expectedRevision')::integer,-1)<>t.revision then perform litakova_pilot.fail('REVISION_CONFLICT','Оновіть дані іспиту та повторіть дію.');end if;
+  if exists(select 1 from litakova_pilot.attempts where test_id=selected_test and status='active' and deadline>statement_timestamp()) then
+   perform litakova_pilot.fail('ACTIVE_EXAMS','Ще є незавершені спроби. Дочекайтеся завершення іспиту.');end if;
+  -- Expired attempts are graded from their committed checkpoints, never from
+  -- a teacher-supplied answer payload or before their server deadline.
+  for a in select * from litakova_pilot.attempts where test_id=selected_test and status='active' and deadline<=statement_timestamp() order by id for update loop
+   perform litakova_pilot.finalize(a,(a.source->>'durationMinutes')::integer*60);
+  end loop;
+  update litakova_pilot.tests set open=false,answers_released=true,answers_released_at=statement_timestamp(),revision=revision+1 where id=selected_test returning * into t;
+  return jsonb_build_object('released',true,'test',litakova_pilot.test_for(t,u.role,false));
+ end if;
  if path='/api/workspace' and method='GET' then
   revisions:=jsonb_build_object('groups',md5(coalesce((select jsonb_agg(jsonb_build_array(g.id,g.name,g.revision) order by g.id)::text from litakova_pilot.groups g where selected_group is null or g.id=selected_group),'[]')),
    'cadets',case when u.role='instructor' then md5(coalesce((select jsonb_agg(jsonb_build_array(c.id,c.username,c.full_name,c.group_id,c.active) order by c.id)::text from litakova_pilot.users c where c.role='cadet' and (selected_group is null or c.group_id=selected_group)),'[]')) else 'own' end,
-   'tests',coalesce(selected_test,'all')||':'||(select coalesce(sum(revision),0)::text from litakova_pilot.tests where selected_test is null or id=selected_test),
+   'tests','review-policy-1:'||coalesce(selected_test,'all')||':'||(select coalesce(sum(revision),0)::text from litakova_pilot.tests where selected_test is null or id=selected_test)||':'||case when u.role='instructor' then (select count(*)::text from litakova_pilot.attempts where status='active' and deadline>statement_timestamp() and (selected_test is null or test_id=selected_test)) else '0' end,
    'results',coalesce(selected_test,'all')||':'||(select count(*)::text from litakova_pilot.results where (u.role='instructor' or user_id=uid) and litakova_pilot.result_in_scope(user_id,test_id,selected_test,selected_group)));
   changes:='{}';
   if b->'known'->>'groups' is distinct from revisions->>'groups' then changes:=changes||jsonb_build_object('groups',(select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'revision',revision,'archived',false)),'[]') from litakova_pilot.groups where selected_group is null or id=selected_group));end if;
@@ -349,7 +389,7 @@ begin
    update litakova_pilot.attempts set answers=a.answers where id=a.id;
    r:=litakova_pilot.finalize(a,coalesce((b->>'durationSeconds')::integer,1));
   end if;
-  return jsonb_build_object('result',r.result,'review',r.review,'tableSynced',true);
+  return litakova_pilot.review_reply(r,u.role)||jsonb_build_object('tableSynced',true);
  end if;
  if path ~ '^/api/exam-session(/(start|claim|save|finish|release))?$' then
   if u.role<>'cadet' then perform litakova_pilot.fail('FORBIDDEN','Лише для курсанта.');end if;
@@ -362,6 +402,7 @@ begin
   if coalesce(device,'')!~'^[A-Za-z0-9_-]{8,100}$' or coalesce(rid,'')!~'^[A-Za-z0-9_-]{8,100}$' then perform litakova_pilot.fail('BAD_REQUEST','Некоректний ключ пристрою або запиту.');end if;
   if path='/api/exam-session/start' then
    if selected_test is not null and (b->>'testId' is distinct from selected_test or u.group_id is distinct from selected_group) then perform litakova_pilot.fail('TEST_NOT_FOUND','Тест недоступний для вашої групи.');end if;
+   perform pg_advisory_xact_lock(hashtextextended(b->>'testId',174));
    select * into a from litakova_pilot.attempts where user_id=uid and mode='exam' and status='active' for update;
    if a.id is null then
     select * into t from litakova_pilot.tests where id=b->>'testId' and source->>'mode'='exam' and source->>'published'='true';
@@ -409,7 +450,7 @@ begin
   wanted:=case when path like '/api/instructor/%' then split_part(path,'/',5) else split_part(path,'/',4) end;
   select * into r from litakova_pilot.results where id=wanted and (u.role='instructor' or user_id=uid);
   if not found then perform litakova_pilot.fail('NOT_FOUND','Роботу не знайдено.');end if;
-  return jsonb_build_object('result',r.result,'review',r.review);
+  return litakova_pilot.review_reply(r,u.role);
  end if;
  if path ~ '^/api/instructor/tests/[^/]+/access$' and method='GET' and u.role='instructor' then
   select * into t from litakova_pilot.tests where id=split_part(path,'/',5);

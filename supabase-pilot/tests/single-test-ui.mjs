@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
 import {nativeStorageV2} from '../../source/tests/fixtures/native-storage-v2.mjs';
 import {handleHostWindow} from '../../source/tests/fixtures/host-window.mjs';
 import {transport,credentials,root,saveEvidence} from './support.mjs';
@@ -102,6 +103,7 @@ try{
   await until(()=>droppedFinish);await page.locator('#modal[open]').waitFor({state:'detached'});await task("if(!app.account().run?.finishRequested)throw Error('Finish intent lost');");
   outage=false;await page.locator('.assessment-result').waitFor();
   const body=await page.locator('.assessment-result').innerText();assert.match(body,/100\/100/);assert.match(body,/50\/50/);assert.match(body,/СКЛАДЕНО/);
+  await page.locator('.assessment-review-locked').waitFor();assert.equal(await page.locator('.assessment-answer').count(),0);
   await page.screenshot({path:path.join(screenshotDirectory,'single-test-result.png'),fullPage:true});
  });
  await check('Cadet CSV downloads with the weighted score and the completed exam cannot restart',async()=>{
@@ -113,6 +115,29 @@ try{
   await page.locator('.nav [data-page=results]').click();await page.locator('.assessment-roster [data-action=assessment-review]').first().click();await page.locator('.assessment-result').waitFor();
   await task("await app.navigate('more');");await page.getByRole('heading',{name:'Мій профіль'}).waitFor();
   assert.ok(!net.requests.some(r=>r.code==='PILOT_SCOPE'));
+ });
+ await check('One click downloads a complete Excel statement from one fresh server report',async()=>{
+  await task("await app.navigate('results');");const before=net.requests.filter(r=>r.path==='/api/assessment/report').length;
+  const [file]=await Promise.all([page.waitForEvent('download'),page.locator('[data-action=export-xlsx]').click()]);assert.ok(file.suggestedFilename().endsWith('.xlsx'));
+  assert.equal(net.requests.filter(r=>r.path==='/api/assessment/report').length,before+1);
+  const saved=path.join(screenshotDirectory,'downloaded-statement.xlsx');await file.saveAs(saved);
+  execFileSync('python3',['-c',`import sys,openpyxl
+w=openpyxl.load_workbook(sys.argv[1],data_only=True)
+assert w.sheetnames==['Відомість','Підсумки','Параметри']
+rows=list(w['Відомість'].iter_rows(min_row=4,values_only=True))
+assert len(rows)==int(sys.argv[2])
+assert any(r[5]==100 and r[6]==1 for r in rows)
+assert any(r[9]=='Не проходив' and r[5] is None for r in rows)
+assert all(c.data_type!='f' for s in w for row in s for c in row)
+`,saved,String(fixture.expectedCadets||20)],{stdio:'pipe'});
+ });
+ if(!live)await check('The teacher publishes keys after confirmation; cadets see keys and new admission closes',async()=>{
+  await page.locator('[data-action=assessment-release]').click();await page.locator('#modal[open]').waitFor();await page.locator('#modal button.primary').click();
+  await page.getByRole('heading',{name:'Правильні відповіді відкриті'}).waitFor();
+  await page.locator('[data-action=logout]').click();await page.locator('#auth-form').waitFor();await signIn(fixture.users[0]);
+  await page.locator('[data-action=assessment-review]').click();await page.locator('.assessment-result').waitFor();assert.equal(await page.locator('.assessment-answer').count(),50);assert.equal(await page.locator('.assessment-review-locked').count(),0);
+  await task("await app.navigate('home');");await page.locator('[data-action=logout]').click();await page.locator('#auth-form').waitFor();await signIn(fixture.users[4]);
+  assert.equal(await page.locator('[data-action=start]').count(),0);assert.ok((await page.locator('.assessment-intro').innerText()).includes('Нові спроби закриті'));
  });
  await check('The single-test layout fits a narrow viewport without page overflow',async()=>{
   await task("await app.navigate('home');");await page.setViewportSize({width:390,height:844});await page.waitForTimeout(100);

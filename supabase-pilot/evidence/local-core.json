@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T09:50:04.541Z",
+  "date": "2026-11-29T12:45:47.862Z",
   "backend": "local PostgreSQL 17",
   "checks": [
     "Real PBKDF2/HMAC challenge login for cadet and instructor",

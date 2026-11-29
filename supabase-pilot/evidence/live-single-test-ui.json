@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-29T10:06:19.148Z",
+  "date": "2026-11-29T12:49:02.875Z",
   "syntheticOnly": false,
   "temporaryAccountsOnly": true,
   "cohortCount": 22,
@@ -9,6 +9,7 @@
     "All 50 UI answers, including the two-answer question, yield 100/100",
     "Cadet CSV downloads with the weighted score and the completed exam cannot restart",
     "The instructor sees the selected cohort and can open the completed work",
+    "One click downloads a complete Excel statement from one fresh server report",
     "The single-test layout fits a narrow viewport without page overflow"
   ],
   "pageErrors": []
