@@ -7,8 +7,9 @@
   "plan": "free",
   "client": {
     "mode": "catalog",
-    "version": "0.0.6",
-    "versionCode": 6,
+    "version": "0.0.7",
+    "versionCode": 7,
+    "autoUpdates": true,
     "executable": "Litakova-Komisiia.exe",
     "profileDirectory": "LitakovaSingleTest",
     "port": 18758

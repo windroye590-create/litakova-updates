@@ -1,14 +1,14 @@
 {
-  "date": "2026-11-29T17:32:34.472720+00:00",
+  "date": "2026-11-29T17:46:38.731656+00:00",
   "file": "Litakova-Komisiia.exe",
-  "bytes": 3193947,
-  "sha256": "f987336d972025220369f9df0a49ee9977fae00776baf3b710b537c7cfea84a7",
+  "bytes": 3218165,
+  "sha256": "ee6413b6ed49b58890287ce4ebc23331d624d73285bdcc14d172b1b7f30e9c39",
   "liveProjectConfigured": true,
   "checks": [
     "Windows x64 PE, GUI subsystem, ASLR/DEP and relocations",
     "embedded web assets match the generated client",
     "separate port 18758 and profile LitakovaSingleTest",
     "fixed Supabase HTTPS backend; Google relay absent",
-    "stable update downloader and installer absent"
+    "separate signed Supabase update channel"
   ]
 }

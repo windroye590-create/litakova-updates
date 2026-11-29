@@ -11,7 +11,11 @@ config=json.loads(public.read_text()) if public.exists() else {'endpoint':'https
 if private.exists():config.update(json.loads(private.read_text()))
 mode=config.get('client',{'mode':'pilot','version':'0.0.1','versionCode':1,'executable':'Litakova-Supabase-Pilot.exe','profileDirectory':'LitakovaSupabasePilot','port':18757})
 if '--catalog-fixture' in sys.argv:mode={'mode':'pilot','version':'0.0.1','versionCode':1,'executable':'Litakova-Supabase-Pilot.exe','profileDirectory':'LitakovaSupabasePilot','port':18757}
+if '--update-fixture' in sys.argv:
+    mode={**mode,'version':'0.0.6','versionCode':6}
 assert mode['mode'] in ('pilot','single-exam','catalog') and mode['port'] in (18757,18758)
+updates=mode.get('autoUpdates',False)
+assert not updates or mode['mode']=='catalog'
 version,code,exe,profile=mode['version'],mode['versionCode'],mode['executable'],mode['profileDirectory']
 assert re.fullmatch(r'0\.0\.\d+',version) and re.fullmatch(r'Litakova-[A-Za-z-]+\.exe',exe) and re.fullmatch(r'[A-Za-z]+',profile)
 endpoint=config['endpoint']
@@ -19,6 +23,7 @@ assert re.fullmatch(r'https://[a-z-]+\.supabase\.co/functions/v1/pilot-api',endp
 host=endpoint.split('/')[2]
 if DEST.exists():shutil.rmtree(DEST)
 shutil.copytree(SOURCE,DEST,ignore=shutil.ignore_patterns('build','node_modules','verification','__pycache__','.git'))
+(DEST/'verification').mkdir(exist_ok=True)
 def change(file,old,new):
     location=DEST/file;text=location.read_text();assert old in text,(str(file),old[:70]);location.write_text(text.replace(old,new))
 package=json.loads((DEST/'package.json').read_text());package.update(version=version,versionCode=code,executableName=exe)
@@ -34,14 +39,29 @@ change('native/main.c','LitakovaKomisiiaPC',profile)
 change('native/main.c','Літакова Комісія — ПК','Літакова Комісія — ПК' if mode['mode']=='catalog' else 'Літакова — Іспит' if mode['mode']=='single-exam' else 'Літакова — Supabase пілот')
 change('native/main.c','L"script.google.com"',f'L"{host}"')
 main=DEST/'native/main.c';main.write_text(re.sub(r'L"/macros/s/[^"\n]+/exec"','L"/functions/v1/pilot-api"',main.read_text()))
-# save_blob was used only by the removed updater's restart hand-off. Private
-# profile/object persistence continues to use storage_files.h with flushing.
-main.write_text(re.sub(r'static BOOL save_blob\(.*?\n}\n(?=static void load_blob)', '',main.read_text(),flags=re.S))
-change('native/main.c','#include "updater.h"','#include "pilot_no_updates.h"')
-change('native/main.c','DeleteFileW(update_failed);','')
+if updates:
+    # A signed channel field prevents accepting the stable Google release even
+    # though both applications trust the owner's original release certificate.
+    change('native/update_protocol.h','/releases/latest/download/','/releases/download/supabase-updates/')
+    change('native/update_protocol.h','char schema[8];UPDATE_RELEASE android;','char schema[8],channel[32];')
+    change('native/update_protocol.h','update_release_fields(&p,end,"android",&android,".apk")',
+           'update_field(&p,end,"channel",channel,32)&&same(channel,"litakova-supabase")')
+    change('native/updater.h','Натисніть «Перевірити оновлення», щоб установити його й перезапустити застосунок.',
+           'Установимо під час наступного запуску. Для встановлення зараз натисніть «Перевірити оновлення».')
+    change('web/updater.js','Оновлення перевіряються й завантажуються автоматично.',
+           'Оновлення завантажуються автоматично й установлюються під час наступного запуску.')
+    change('tests/update_native_model.c',
+           'schema=1\\nandroid.code=66\\nandroid.name=3.1.15\\nandroid.file=Litakova-Komisiia-3.1.15.apk\\nandroid.size=6\\nandroid.sha256=%s\\n',
+           'schema=1\\nchannel=litakova-supabase\\n')
+    change('tests/update_native_model.c','",zeros,code,zeros);','",code,zeros);')
+else:
+    # The historical synthetic pilot fixture remains unable to install updates.
+    main.write_text(re.sub(r'static BOOL save_blob\(.*?\n}\n(?=static void load_blob)', '',main.read_text(),flags=re.S))
+    change('native/main.c','#include "updater.h"','#include "pilot_no_updates.h"')
+    change('native/main.c','DeleteFileW(update_failed);','')
 change('native/main.c','Google обмежив доступ до сервера. Перевірте чинне розгортання.','Сервер відхилив доступ. Перевірте підключення.')
 status=json.dumps({'ok':True,'state':2,'currentCode':code,'currentVersion':version,'message':'Автооновлення вимкнено.'},ensure_ascii=False,separators=(',',':'))
-(DEST/'native/pilot_no_updates.h').write_text('''/* Pilot cannot download, install or replace a production executable. */
+if not updates:(DEST/'native/pilot_no_updates.h').write_text('''/* Pilot cannot download, install or replace a production executable. */
 #include "icon_cache.h"
 static volatile LONG update_busy,update_closing,update_applying,update_restart_requested;
 static QWORD update_checked_at;
@@ -63,8 +83,10 @@ if mode['mode'] in ('single-exam','catalog'):
 if mode['mode']=='catalog':change('web/core.js',"return {action:'api',method,path,token,body,","return {action:'api',catalogProtocol:1,method,path,token,body,")
 (DEST/'client-mode.json').write_text(json.dumps(mode,indent=2)+'\n')
 # Startup recovery must never offer the stable production EXE as the pilot.
-boot=DEST/'web/boot.js';boot.write_text(re.sub(r"download\.href = '[^']+';","download.href = '#';",boot.read_text()))
+boot=DEST/'web/boot.js'
+recovery='https://github.com/windroye590-create/litakova-updates/releases/download/supabase-updates/Litakova-Komisiia-Supabase-'+version+'.exe' if updates else '#'
+boot.write_text(re.sub(r"download\.href = '[^']+';","download.href = '"+recovery+"';",boot.read_text()))
 # The copied release server is excluded from the runnable artifact and cannot
 # be mistaken for a migration or deployed by this pilot tooling.
 (DEST/'Code.gs').unlink(missing_ok=True)
-print(f"Prepared isolated {mode['mode']} client: port{mode['port']}, profile {profile}, stable updater absent.")
+print(f"Prepared isolated {mode['mode']} client: port{mode['port']}, profile {profile}, Supabase updates {'enabled' if updates else 'disabled'}.")

@@ -1,0 +1,30 @@
+{
+  "passed": 23,
+  "checks": [
+    "Actual native C parser accepts a correctly signed Supabase catalog",
+    "Python verifier reads the same signed version",
+    "Stable Google catalog signed by the same owner is rejected",
+    "Another signed commission channel is rejected",
+    "Duplicate signed channel is rejected",
+    "Unexpected signed URL field is rejected",
+    "Oversized signed executable is rejected",
+    "Signed path traversal is rejected",
+    "A modified payload fails signature verification",
+    "Invalid catalog length 0",
+    "Invalid catalog length 10",
+    "Invalid catalog length 522",
+    "Invalid catalog length 523",
+    "Invalid catalog length 16385",
+    "Bundle hash and executable bytes match the signature",
+    "Corrupted bundle cannot be published",
+    "Publication verifies assets before exposing the separate channel",
+    "Stable latest is preserved and every publication explicitly disables latest",
+    "Identical publication is safely repeatable",
+    "A lower version cannot replace the published channel",
+    "Different executable requires a new version code",
+    "Failed EXE readback never publishes a manifest",
+    "Stable branch cannot publish this channel"
+  ],
+  "cryptography": "real RSA-3072 SHA-256",
+  "parser": "generated native/update_protocol.h"
+}

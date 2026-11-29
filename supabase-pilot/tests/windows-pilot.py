@@ -28,8 +28,14 @@ try:
     clock=call('/clock');assert clock['storageProtocol']==2
     checks.append('Actual Windows x64 EXE starts on isolated port'+str(mode['port'])+' with native storage protocol2')
     window='01234567-89ab-4cde-8123-456789abcdef';assert call('/window/open',{'windowId':window})['ok']
-    update=call('/updates/check',{});assert update['currentVersion']==mode['version'] and update['state']==2
-    assert 'вимкнено' in update['message'].lower();checks.append('Native updater is disabled and reports the pilot version')
+    update=call('/updates/check',{});assert update['currentVersion']==mode['version']
+    if mode.get('autoUpdates'):
+        assert update['state'] in (1,2,4)
+        assert 'вимкнено' not in update['message'].lower()
+        checks.append('Native updater is enabled and reports the isolated Supabase version')
+    else:
+        assert update['state']==2 and 'вимкнено' in update['message'].lower()
+        checks.append('Historical pilot updater is disabled')
     reply=call('/rpc',{'action':'api','method':'GET','path':'/api/groups','body':{}})
     assert reply['ok'] and reply['pilot'] and reply['groups'] and all(group.get('id') for group in reply['groups'])
     checks.append('Native WinHTTP HTTPS relay reaches the deployed Supabase Edge Function')
