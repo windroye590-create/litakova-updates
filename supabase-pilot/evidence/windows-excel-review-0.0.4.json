@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T12:58:11Z",
+  "sha256": "93f293d4f3cfa5f070af8e82132e044e391586b69a15dd5bb205fcdfa0e9b305",
+  "checks": [
+    "Actual Windows x64 EXE starts on isolated port18758 with native storage protocol2",
+    "Native updater is disabled and reports the pilot version",
+    "Native WinHTTP HTTPS relay reaches the deployed Supabase Edge Function",
+    "Native relay preserves server authentication failures",
+    "Production directory canary and all existing files remain unchanged"
+  ],
+  "workflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46264923656"
+}
