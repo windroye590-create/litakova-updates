@@ -1,0 +1,25 @@
+{
+  "version": "0.0.8",
+  "versionCode": 8,
+  "sourceCommit": "b18a44de0e0cbb6c414fbfe2f2ab7fabbcb77c51",
+  "workflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46291866746",
+  "jobs": {
+    "build": "success",
+    "windows": "success",
+    "update-windows": "success",
+    "publish": "success",
+    "public-channel-windows": "success"
+  },
+  "exeSHA256": "874bfed3e177031e69bf518977873847e673a75ced0c895cac0e872abf7376e6",
+  "downloadUrl": "https://github.com/windroye590-create/litakova-updates/releases/download/supabase-updates/Litakova-Komisiia-Supabase-0.0.8.exe",
+  "signedChannel": "litakova-supabase",
+  "autoInstall": "next startup",
+  "periodicCheckHours": 6,
+  "stableLatestPreserved": "v1.2.57",
+  "databaseChanged": false,
+  "signingAndChannelChecks": 23,
+  "browserChecks": 6,
+  "windowsStartupChecks": 5,
+  "windowsReplacementChecks": 4,
+  "windowsPublicDownloadAndReplacementChecks": 4
+}

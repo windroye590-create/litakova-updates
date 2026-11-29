@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "passed": 6,
+  "checks": [
+    "About and sidebar show the same installed version",
+    "One click installs, survives backend downtime and reloads the same window",
+    "Session, theme, draft and queued results survive automatic reload",
+    "A failed full-state save prevents replacement and leaves the UI usable",
+    "An unacknowledged native helper does not close or reload the app",
+    "An active test is preserved and installation waits until its result is saved"
+  ],
+  "pageErrors": [],
+  "testedAt": "2026-11-29T17:53:20.980Z",
+  "browser": "151.0.7922.34",
+  "actualWindowsProcessRestartVerified": false,
+  "generatedSupabaseClient": true,
+  "backend": "synthetic in-memory fixture; no live data"
+}
