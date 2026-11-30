@@ -12,3 +12,4 @@ keypass.txt
 .env
 .env.*
 /automation-private/
+**/.private/

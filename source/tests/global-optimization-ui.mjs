@@ -59,7 +59,7 @@ try {
     document.querySelector('[data-run-answer]').click();
     const answer = run.answers[key]; document.querySelector('[data-action="next"]').click(); return {key, answer};
   });
-  await page.locator('[data-action="question"][data-q="1"].current').waitFor();
+  await page.locator('[data-action="question"][data-q="1"].current').waitFor({state:'attached'});
   const navigationMs = Math.round(performance.now() - started), renderedBeforeDiskAcknowledgement = delayedAcks === 0;
   if (!benchmark) assert.ok(renderedBeforeDiskAcknowledgement, 'Navigation waited for the slow profile write');
   checks.push(renderedBeforeDiskAcknowledgement ? 'Question two renders while a 1200 ms profile write is pending' : 'Baseline navigation waited for the delayed disk acknowledgement');

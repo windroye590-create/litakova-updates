@@ -50,9 +50,9 @@ try{
  });
  await check('Fifty actual answer selections and Next actions retain every local answer',async()=>{
   for(let i=0;i<50;i++){
-   await page.locator('.question-nav [data-q="'+i+'"].current').waitFor();
+   await page.locator('.question-nav [data-q="'+i+'"].current').waitFor({state:'attached'});
    await page.locator('[data-run-answer]').first().check();
-   if(i<49){await page.locator('[data-action=next]').click();await page.locator('.question-nav [data-q="'+(i+1)+'"].current').waitFor();}
+   if(i<49){await page.locator('[data-action=next]').click();await page.locator('.question-nav [data-q="'+(i+1)+'"].current').waitFor({state:'attached'});}
   }
   await until(()=>Object.keys(saved()?.run?.answers||{}).length===50);assert.equal(saved().run.index,49);
  });

@@ -1,6 +1,9 @@
 name: Випустити EXE та Apps Script
 
 on:
+  push:
+    branches: [main]
+    paths: ['release-request.json']
   workflow_dispatch:
     inputs:
       version:
@@ -40,7 +43,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ inputs.version }}
-        run: python3 release-tools/release_pipeline.py prepare --version "$RELEASE_VERSION"
+        run: |
+          if [ -z "$RELEASE_VERSION" ]; then
+            RELEASE_VERSION=$(python3 -c "import json; print(json.load(open('release-request.json'))['version'])")
+          fi
+          python3 release-tools/release_pipeline.py prepare --version "$RELEASE_VERSION"
       - name: Check shared Excel model
         run: python3 source/release-tools/sync_report.py --check
       - name: Inspect current Apps Script and preserve its deployment
@@ -76,6 +83,7 @@ jobs:
           node tests/start-finish-performance-ui.mjs
           node tests/review-presence-ui.mjs
           node tests/responsive-ui.mjs
+          node tests/answer-layout.mjs
           node tests/ui.mjs
           node tests/test-access-intake-ui.mjs
           node tests/optimization-ui.mjs
