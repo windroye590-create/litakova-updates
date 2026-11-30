@@ -1,6 +1,6 @@
 {
   "name": "litakova-komisiia-pc",
-  "version": "1.2.57",
+  "version": "1.2.58",
   "private": true,
   "type": "module",
   "scripts": {
@@ -46,5 +46,5 @@
     "playwright": "1.62.1"
   },
   "executableName": "Litakova-Komisiia-PC.exe",
-  "versionCode": 181
+  "versionCode": 182
 }
