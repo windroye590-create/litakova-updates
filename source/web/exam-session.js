@@ -28,6 +28,11 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   const d=reply?.document,v=d?.value;
   if(reply?.examProtocol==null)throw Object.assign(Error('Сервер не повернув дані іспиту. Спробуйте ще раз; збережені відповіді залишаються на ПК.'),{code:'BAD_EXAM_RESPONSE'});
   if(reply?.examProtocol!==1||String(reply.userId)!==String(s.user.id)||!Number.isFinite(reply.serverNow)||!Number.isSafeInteger(d?.revision)||d.revision<0||v&&(!v.test||v.test.mode!=='exam'||!Array.isArray(v.test.questions)||!v.test.questions.length||!v.submissionId||!Number.isSafeInteger(v.fence)||!Number.isFinite(v.startedAt)||!Number.isFinite(v.deadline)||v.deadline<=v.startedAt||!['active','finishing','completed'].includes(v.status)))throw Object.assign(Error('Некоректна відповідь сервера іспиту.'),{code:'BAD_EXAM_STATE'});
+  if(reply.examPauseProtocol!=null&&(reply.examPauseProtocol!==1||v&&v.status!=='completed'&&(
+   !Number.isSafeInteger(v.baseDeadline)||v.baseDeadline<=v.startedAt||!Number.isSafeInteger(v.pausedDurationMs)||v.pausedDurationMs<0
+   ||v.deadline!==v.baseDeadline+v.pausedDurationMs||!Number.isSafeInteger(v.pauseRevision)||v.pauseRevision<0
+   ||!Number.isSafeInteger(v.pausedAt)||v.pausedAt<0||v.pausedAt&&(v.pausedAt<v.startedAt||v.pausedAt>=v.deadline||!v.pauseId)
+  )))throw Object.assign(Error('Сервер не підтвердив стан паузи іспиту.'),{code:'BAD_EXAM_STATE'});
   return reply;
  }
  function compactView(path,body,s){
@@ -37,7 +42,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
     ||!Number.isSafeInteger(r.revision)||r.revision<1||!Number.isSafeInteger(r.fence))return null;
   if(path!=='/api/exam-session'&&(path!=='/api/exam-session/save'||body.expectedRevision!==r.revision
     ||body.submissionId!==r.submissionId||body.fence!==r.fence||body.deviceId!==deviceId()))return null;
-  return {test:r.test,submissionId:r.submissionId,revision:r.revision,fence:r.fence,ownerId:r.ownerId,startedAt:r.startedAt,deadline:r.deadline};
+  return {test:r.test,submissionId:r.submissionId,revision:r.revision,fence:r.fence,ownerId:r.ownerId,startedAt:r.startedAt,deadline:r.deadline,pauseRevision:r.pauseRevision||0};
  }
  function expandReply(reply,view,path,body){
   const d=reply?.document,v=d?.value;
@@ -45,7 +50,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   const read=path==='/api/exam-session';
   if(!view||reply.examSyncProtocol!==1||d.questionsOmitted!==true||d.unchanged!==read||reply.completion
     ||v?.status!=='active'||String(v.test?.id)!==String(view.test.id)||v.submissionId!==view.submissionId
-    ||v.ownerId!==view.ownerId||v.fence!==view.fence||v.startedAt!==view.startedAt||v.deadline!==view.deadline
+    ||v.ownerId!==view.ownerId||v.fence!==view.fence||v.startedAt!==view.startedAt||v.deadline!==view.deadline||(v.pauseRevision||0)!==view.pauseRevision
     ||!v.answers||typeof v.answers!=='object'||Array.isArray(v.answers)||!Number.isInteger(v.index)||v.index<0||v.index>=view.test.questions.length
     ||!Number.isInteger(v.exitCount)||v.exitCount<0
     ||d.revision!==(read?view.revision:body.expectedRevision+1)
@@ -54,18 +59,21 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   return {...reply,document:{...d,value:{...v,test:view.test}}};
  }
  function elapsed(r=account().run){
-  if(r?.examProtocol===1){if(anchor?.id===r.submissionId&&anchor.token===session()?.token)return Math.max(0,(anchor.server+Math.max(0,now()-anchor.local)-r.startedAt)/1000);return Math.max(0,r.lastElapsed||0);}
+  if(r?.examProtocol===1){
+   if(anchor?.id===r.submissionId&&anchor.token===session()?.token){const estimate=anchor.server+Math.max(0,now()-anchor.local);return Math.max(0,(r.pausedAt?Math.min(estimate,r.pausedAt):estimate)-r.startedAt)/1000;}
+   return r.pausedAt?Math.max(0,(r.pausedAt-r.startedAt)/1000):Math.max(0,r.lastElapsed||0);
+  }
   return Math.max(0,(now()-(r?.startedUptime||0))/1000);
  }
  // Only a lower bound on server time may trigger automatic submission. The
  // conservative display bound can reach zero during a slow request before the
  // actual deadline, in which case sync lets the server decide whether to end.
  function expired(r=account().run){
-  return !!(r?.examProtocol===1&&anchor?.id===r.submissionId&&anchor.token===session()?.token&&anchor.lower+Math.max(0,now()-anchor.local)>=r.deadline);
+  return !!(r?.examProtocol===1&&!r.pausedAt&&anchor?.id===r.submissionId&&anchor.token===session()?.token&&anchor.lower+Math.max(0,now()-anchor.local)>=r.deadline);
  }
  function owned(r=account().run){return r?.examProtocol===1&&!r.locked&&r.ownerId===deviceId()&&readyToken===session()?.token;}
- function editable(r=account().run){return owned(r)&&!r.finishRequested&&!r.releaseRequested;}
- function status(){const r=account().run;return {busy,error,owned:owned(r),releasing:!!r?.releaseRequested,pending:r?.examProtocol===1&&encode(checkpoint(r))!==r.acknowledged,ready:readyToken===session()?.token};}
+ function editable(r=account().run){return owned(r)&&!r.pausedAt&&!r.finishRequested&&!r.releaseRequested;}
+ function status(){const r=account().run;return {busy,error,owned:owned(r),paused:!!r?.pausedAt,releasing:!!r?.releaseRequested,pending:r?.examProtocol===1&&(encode(checkpoint(r))!==r.acknowledged||!!r.pausedAt&&r.frozenPauseId!==r.pauseId),ready:readyToken===session()?.token};}
  async function accept(reply,s,a,replace=false){
   validate(reply,s);if(!current(s))return false;
   const v=reply.document.value,old=a.run;
@@ -98,17 +106,28 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
     a.examBackups??=[];a.examBackups.unshift({submissionId:old.submissionId,...checkpoint(old)});a.examBackups=a.examBackups.slice(0,5);
    }
    a.run={...copy(v),examProtocol:1,userId:String(s.user.id),revision:reply.document.revision,acknowledged:encode(checkpoint(v)),locked:!mine,lastElapsed:Math.max(0,(anchor.server-v.startedAt)/1000)};
-  }else{old.revision=reply.document.revision;old.fence=v.fence;}
+  }else{
+   old.revision=reply.document.revision;old.fence=v.fence;
+   for(const name of ['baseDeadline','deadline','pausedAt','pausedDurationMs','pauseId','pauseRevision','frozenPauseId','examGroupId']){if(Object.hasOwn(v,name))old[name]=v[name];}
+  }
+  const r=a.run;
+  if(r.pausedAt||reply.document.checkpointAccepted===false){
+   delete r.finishRequested;delete r.finishCheckpoint;delete r.finishRequestId;delete r.releaseRequested;finishSaves.delete(r);
+  }
+  if(r.pausedAt){
+   if(r.pauseSnapshotId!==r.pauseId){r.pauseSnapshot=checkpoint(r);r.pauseSnapshotId=r.pauseId;}
+  }else{delete r.pauseSnapshot;delete r.pauseSnapshotId;}
+  changed();
   if(!(reply.document.questionsOmitted===true&&reply.document.unchanged===true&&same&&mine&&!replace&&localSaved===localSaves))await persistLocal();return true;
  }
  async function request(path,body,s){
   const view=compactView(path,body,s);
   const compact=view?{...body,examSyncProtocol:1,knownTestId:String(view.test.id),knownSubmissionId:view.submissionId,
-    knownRevision:view.revision,knownFence:view.fence,knownDeviceId:deviceId()}:null;
+    knownRevision:view.revision,knownFence:view.fence,knownDeviceId:deviceId(),knownPauseRevision:view.pauseRevision}:null;
   let full=false;
   for(let attempt=0;;attempt++){
    if(!current(s))throw Object.assign(Error('Обліковий запис змінено.'),{code:'SESSION_CHANGED'});
-   const sent=now(),raw=await rpc(path==='/api/exam-session'?'GET':'POST',path,compact&&!full?compact:body,s.token);
+   const sent=now(),raw=await rpc(path==='/api/exam-session'?'GET':'POST',path,{...(compact&&!full?compact:body),examPauseProtocol:1},s.token);
    try{const reply=validate(expandReply(raw,compact&&!full?view:null,path,body),s);requestTimes.set(reply,sent);return reply;}
    catch(x){
     // Retry this same stable request once without the optional short response.
@@ -137,7 +156,9 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  async function discoverWork(){
   const s=session(),a=account(),r=a.run,reply=await request('/api/exam-session',r?.examProtocol===1?{knownTestId:String(r.test.id),knownSubmissionId:r.submissionId}:{},s);
   if(!current(s))return false;
-  return accept(reply,s,a);
+  const accepted=await accept(reply,s,a);
+  if(current(s)&&a.run?.pausedAt&&owned(a.run)&&a.run.frozenPauseId!==a.run.pauseId)return writeWork('save');
+  return accepted;
  }
  function discover(){return serial(discoverWork);}
  function start(testId,legacy=null){return serial(async()=>{
@@ -160,23 +181,30 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   if(!current(s))return false;
   delete a.examClaim;return accept(reply,s,a,true);
  });}
- async function writeWork(action='save'){
+ async function writeWork(action='save',pauseRetries=0){
   const s=session(),a=account(),r=a.run;if(!r||r.examProtocol!==1)return true;
   if(!owned(r)){await discoverWork();if(!owned()||account().run?.submissionId!==r.submissionId)throw Object.assign(Error('Продовжіть іспит на цьому ПК, щоб зберігати відповіді.'),{code:'EXAM_TAKEN'});}
+  if(r.pausedAt&&r.frozenPauseId===r.pauseId&&!a.examRequest)return discoverWork();
+  if(r.pausedAt)action='save';
   if(action==='save'&&r.releaseRequested)action='release';
   if(action==='save'&&r.finishRequested)action='finish';
   if(action==='save'&&expired(r))action='finish';
   if(action==='finish'){await saveFinishIntent(r);if(!current(s)||account().run!==r)return false;changed();}
-  const value=action==='finish'?copy(r.finishCheckpoint):checkpoint(r),raw=encode(value);
-  if(action==='save'&&raw===r.acknowledged&&elapsed(r)<(r.deadline-r.startedAt)/1000){await discoverWork();return true;}
+  const value=action==='finish'?copy(r.finishCheckpoint):r.pausedAt?copy(r.pauseSnapshot||checkpoint(r)):checkpoint(r),raw=encode(value);
+  if(action==='save'&&!r.pausedAt&&raw===r.acknowledged&&elapsed(r)<(r.deadline-r.startedAt)/1000){await discoverWork();return true;}
   let pending=a.examRequest;
   if(pending&&(pending.submissionId!==r.submissionId||pending.fence!==r.fence)){delete a.examRequest;pending=null;}
-  if(!pending){pending={action,submissionId:r.submissionId,deviceId:deviceId(),fence:r.fence,expectedRevision:r.revision,requestId:action==='finish'?r.finishRequestId:uuid(),checkpoint:value};a.examRequest=pending;await persistLocal();}
+  if(!pending){pending={action,submissionId:r.submissionId,deviceId:deviceId(),fence:r.fence,expectedRevision:r.revision,requestId:action==='finish'?r.finishRequestId:uuid(),checkpoint:value,pauseRevision:r.pauseRevision||0,...(r.pausedAt?{pauseCheckpoint:true}:{})};a.examRequest=pending;await persistLocal();}
   else if(localSaved!==localSaves)await persistLocal();
   const reply=await request('/api/exam-session/'+pending.action,{...pending,testId:String(r.test.id)},s);
   if(!current(s))return false;
   if(reply.completion){delete a.examRequest;return accept(reply,s,a);}
   if(account().run!==r)return false;
+  if(reply.document.checkpointAccepted===false){
+   delete a.examRequest;await accept(reply,s,a);
+   if(pauseRetries<3&&account().run===r&&owned(r)&&(!r.pausedAt||r.frozenPauseId!==r.pauseId))return writeWork('save',pauseRetries+1);
+   return true;
+  }
   r.acknowledged=encode(pending.checkpoint);r.revision=reply.document.revision;delete a.examRequest;
   const release=pending.action==='release';await accept(reply,s,a,release);
   if(pending.action!==action||action==='save'&&encode(checkpoint(r))!==r.acknowledged){if(!release)return writeWork(action);}
@@ -186,10 +214,10 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  async function background(){
   const r=account().run;
   // Flush recent answers promptly near the fixed server deadline.
-  const urgent=r?.examProtocol===1&&status().pending&&!failures&&(r.deadline-r.startedAt)-elapsed(r)*1000<=30000;
+  const urgent=r?.examProtocol===1&&!r.pausedAt&&status().pending&&!failures&&(r.deadline-r.startedAt)-elapsed(r)*1000<=30000;
   if(busy||backgroundFlight||now()<nextSyncAt&&!urgent)return false;
   const epoch=generation;
-  const interval=r?.examProtocol===1?(r.finishRequested||r.releaseRequested?5000:status().pending?60000:30000):60000;
+  const interval=r?.examProtocol===1?(r.pausedAt?10000:r.finishRequested||r.releaseRequested?5000:status().pending?60000:30000):60000;
   nextSyncAt=now()+interval*(1+random()*.3);
   const task=sync().then(value=>{if(epoch===generation){failures=0;retryState=null;}return value;}).catch(x=>{
    if(epoch===generation){failures++;retryState=nextDeliveryRetry(retryState,x.code);nextSyncAt=now()+examRetryDelay(retryState.attempt,x.code,random);}
@@ -199,6 +227,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  }
  function finish(){
   const s=session(),a=account(),r=a.run;
+  if(r?.pausedAt)return Promise.reject(Object.assign(Error('Іспит призупинено інструктором. Дочекайтеся відновлення.'),{code:'EXAM_PAUSED'}));
   if(!owned(r))return Promise.reject(Object.assign(Error('Спочатку продовжіть іспит на цьому ПК.'),{code:'EXAM_TAKEN'}));
   if(finishFlight?.token===s.token&&finishFlight.submissionId===r.submissionId)return finishFlight.promise;
   const saved=saveFinishIntent(r);nextSyncAt=0;changed();

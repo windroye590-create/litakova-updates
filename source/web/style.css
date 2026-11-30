@@ -293,6 +293,8 @@ button{min-height:40px}.tag{white-space:normal;line-height:1.3}.sync-status.warn
 .assessment-runner>.sync-status button{min-height:32px;padding:5px 10px;font-size:12px}
 .assessment-runner .runner-top{margin-bottom:12px;gap:12px}
 .assessment-runner .runner-top h2{font-size:18px;line-height:1.3}
+.exam-pause-panel p{margin-top:14px;font-size:15px}
+.exam-paused .run-question,.exam-paused .runner-navigation{display:none}
 .assessment-runner .timer{font-size:26px}
 .runner-navigation{margin:9px 0}
 .runner-navigation summary{width:max-content;max-width:100%;cursor:pointer;padding:7px 0;font-size:13px;font-weight:600}

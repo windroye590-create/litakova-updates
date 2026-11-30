@@ -261,7 +261,8 @@ function expectCode(action, expected) {
 }
 
 assert.match(context.setupCommission(), /окрема таблиця результатів/i);
-assert.equal(spreadsheet.sheets.size, 22);
+assert.equal(spreadsheet.sheets.size, 23);
+assert.ok(spreadsheet.getSheetByName('_Паузи_іспитів'));
 assert.ok(spreadsheet.getSheetByName('_Частини_тестів'));
 assert.ok(spreadsheet.getSheetByName('_Видалені_результати'));
 assert.equal(api("GET", "/api/app-info").latestVersionName, releaseName);
