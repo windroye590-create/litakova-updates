@@ -1,0 +1,130 @@
+{
+  "version": "1.2.58",
+  "versionCode": 182,
+  "commission": "litakova-google",
+  "release": "https://github.com/windroye590-create/litakova-updates/releases/tag/v1.2.58",
+  "sourceCommit": "9a0dbd18c26f6ad8fe8cad952ca2e2d63ae9d550",
+  "workflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46358701946",
+  "windowsWorkflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46359313952",
+  "releaseAndWindowsJobsPassed": true,
+  "publicDownload": {
+    "version": "1.2.58",
+    "code": 182,
+    "release": "https://github.com/windroye590-create/litakova-updates/releases/tag/v1.2.58",
+    "publicLatestDownloadVerified": true,
+    "originalSignatureVerified": true,
+    "exactFourAssetSetVerified": true,
+    "exeSHA256": "feff388861f79878c996856852e45f1c4cf200c4036ca22ec1b004c870d4898d",
+    "exeBytes": 3226268
+  },
+  "packedWebAssetsVerified": 27,
+  "realExamQuestions": [
+    {
+      "width": 1920,
+      "height": 960,
+      "questions": 50,
+      "maxAnswerBottom": 484
+    },
+    {
+      "width": 1366,
+      "height": 650,
+      "questions": 50,
+      "maxAnswerBottom": 484
+    },
+    {
+      "width": 1093,
+      "height": 550,
+      "questions": 50,
+      "maxAnswerBottom": 366
+    },
+    {
+      "width": 910,
+      "height": 512,
+      "questions": 50,
+      "maxAnswerBottom": 387
+    }
+  ],
+  "syntheticQuestionsCI": [
+    {
+      "width": 1920,
+      "height": 960,
+      "questions": 50,
+      "maxAnswerBottom": 541
+    },
+    {
+      "width": 1366,
+      "height": 650,
+      "questions": 50,
+      "maxAnswerBottom": 541
+    },
+    {
+      "width": 1093,
+      "height": 550,
+      "questions": 50,
+      "maxAnswerBottom": 449
+    },
+    {
+      "width": 910,
+      "height": 512,
+      "questions": 50,
+      "maxAnswerBottom": 489
+    }
+  ],
+  "realQuestionTextPublished": false,
+  "layoutChecks": [
+    "All four complete choices fit in each desktop viewport, including reduced space at 125% and 150% scaling",
+    "Fourth choice supports keyboard selection",
+    "Expandable index retains every question and permits scrolling to the last question",
+    "Narrow windows use one column without losing text or horizontal page overflow",
+    "Very long questions and six answers remain complete and selectable through ordinary vertical scrolling",
+    "Written answers retain the full panel width",
+    "Training uses the same readable runner"
+  ],
+  "responsiveBrowserChecks": 271,
+  "cadetMenuScenarios": 29,
+  "releaseToolTests": 60,
+  "modelSuitePassed": true,
+  "server": {
+    "status": "passed",
+    "api": 26,
+    "serverBuild": "pc-api26-d597272f2d50d73e",
+    "deployed": false,
+    "version": 66
+  },
+  "serverWillChange": false,
+  "nativeChecks": {
+    "windows-private-storage.json": {
+      "status": "passed",
+      "passed": 16,
+      "checks": [
+        "Upgrade archives old data and refuses anonymous legacy or global journal access",
+        "Real AES-256-GCM and Windows DPAPI round-trip a private account object",
+        "Lost object acknowledgements retry idempotently without allowing overwrite",
+        "Changing a nonce, GCM tag or ciphertext is rejected even after valid DPAPI rewrapping",
+        "The GCM identity binds both the account owner and the immutable object identifier",
+        "The profile keeps three distinct backups and rejects conflicting commits",
+        "Corrupt profiles restore a verified backup while sharing violations remain visible errors",
+        "If every profile copy is damaged the host refuses an empty reset or overwrite",
+        "A large Unicode journal restores backups and never falsely acknowledges a rolled-back serial",
+        "Collection removes orphan objects and preserves every referenced object and account journal",
+        "Closing the native vault invalidates its capability and exposes backup recovery status",
+        "The remembered vault key is DPAPI-protected and contains no password or bearer token",
+        "A complete Windows host restart restores the saved key, private objects and last journal",
+        "A locked saved-login file reports an error and never falsely acknowledges logout",
+        "A corrupt saved-login cache cannot erase private data and can be repaired by a valid owner",
+        "Explicit logout remains forgotten after another complete Windows restart"
+      ]
+    },
+    "windows-http-compression.json": {
+      "status": "passed",
+      "passed": 5,
+      "checks": [
+        "Exact 200-question Unicode response: /plain",
+        "Exact 200-question Unicode response: /gzip",
+        "Exact 200-question Unicode response: /redirect",
+        "Rejected invalid or oversized decoded response: /broken",
+        "Rejected invalid or oversized decoded response: /expanded"
+      ]
+    }
+  }
+}
