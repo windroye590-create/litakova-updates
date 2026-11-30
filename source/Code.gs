@@ -139,7 +139,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-d597272f2d50d73e',
+    serverBuild: 'pc-api26-fa9a874e08020f9c',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
