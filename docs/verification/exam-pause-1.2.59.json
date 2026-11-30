@@ -1,0 +1,97 @@
+{
+  "version": "1.2.59",
+  "versionCode": 183,
+  "commission": "litakova-google",
+  "release": "https://github.com/windroye590-create/litakova-updates/releases/tag/v1.2.59",
+  "sourceCommit": "510720be75445d967fd325fad3e233366691db69",
+  "releaseWorkflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46484394464",
+  "windowsWorkflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46485441660",
+  "bothWorkflowsPassed": true,
+  "publicDownload": {
+    "version": "1.2.59",
+    "code": 183,
+    "release": "https://github.com/windroye590-create/litakova-updates/releases/tag/v1.2.59",
+    "publicLatestDownloadVerified": true,
+    "originalSignatureVerified": true,
+    "exactFourAssetSetVerified": true,
+    "exeSHA256": "141fd3c1a915d9e2478843c6e7c755486bf8ab63b626af8c45c8df02665ce69d",
+    "exeBytes": 3233948
+  },
+  "packedWebAssetsVerified": 27,
+  "sourceZipSHA256": "1e6de11b330936192c81435c1d350552ae24b607946aa84cef2e7e1671852ed3",
+  "pauseIntegration": {
+    "status": "passed",
+    "passed": 19,
+    "checks": [
+      "Only instructors can read and change group pauses; invalid revisions are rejected",
+      "One shared pause freezes every active exam in the group without rewriting cadet documents",
+      "A paused timer stays frozen across a long interruption and the app cannot finish it",
+      "New exams are blocked during a pause; training and other groups remain available",
+      "Retrying a pause command is idempotent and competing commands require the latest revision",
+      "An old client cannot submit answers through a paused exam",
+      "A restart retains the pause and the saved answers without restarting the allowance",
+      "Resume adds exactly the interruption duration and keeps 35 remaining minutes",
+      "Repeated pauses accumulate once and the recorded duration excludes all paused time",
+      "An exam that expired before the pause is never revived",
+      "A late automatic finish discovers the remote pause instead of prematurely submitting",
+      "A pause and resume missed offline extend the deadline while retaining unsent answers",
+      "A lost frozen-checkpoint acknowledgement retries the identical request even after resume",
+      "A local storage failure cannot acknowledge or discard a frozen checkpoint",
+      "Moving a cadet to another group cannot bypass an unfinished paused exam",
+      "Retrying an old resume command cannot resume a newer emergency pause",
+      "A pause beginning exactly at an expired deadline cannot grant new time",
+      "Malformed pause metadata is rejected before changing the local answers or timing",
+      "A legacy pre-update attempt is assigned its original group without resetting the deadline"
+    ],
+    "backend": "actual Code.gs with isolated synthetic Sheets",
+    "controller": "actual exam-session.js",
+    "productionRequests": 0
+  },
+  "pauseBrowser": {
+    "status": "passed",
+    "passed": 7,
+    "checks": [
+      "Instructor finds group pause controls while cadets have no instructor pause action",
+      "An unverifiable pause acknowledgement keeps one durable command; retry does not pause twice",
+      "Cadet freezes the question, answers and finish controls after receiving the pause",
+      "Paused view fits a narrow window and the timer does not count an hour-long interruption",
+      "Reload and Continue retain the pause and the saved text",
+      "A teacher restart confirms a previous resume command and cannot inadvertently pause again",
+      "Resume restores editing and completion records active time only"
+    ],
+    "errors": [],
+    "productionRequests": 0,
+    "backend": "actual Code.gs on isolated synthetic Sheets",
+    "clients": "actual app.js in independent instructor and cadet browsers"
+  },
+  "otherChecks": {
+    "exam-pause.json": 19,
+    "exam-pause-ui.json": 7,
+    "exam-sync-compact.json": 24,
+    "responsive-ui.json": 271,
+    "cadet-menu-audit.json": 29
+  },
+  "server": {
+    "status": "passed",
+    "api": 26,
+    "serverBuild": "pc-api26-fa9a874e08020f9c",
+    "deployed": true,
+    "version": 67,
+    "previousVersion": 66
+  },
+  "livePauseCapabilityVerified": true,
+  "nativeChecks": {
+    "windows-private-storage.json": {
+      "status": "passed",
+      "passed": 16
+    },
+    "windows-http-compression.json": {
+      "status": "passed",
+      "passed": 5
+    }
+  },
+  "productionPauseCommandsIssued": false,
+  "groupScope": "All active exams of the selected group; new starts blocked during pause; training and other groups continue.",
+  "minimumClientForPauses": "1.2.59",
+  "pausedViewExitsFullscreen": true
+}
