@@ -46,6 +46,13 @@ const check=async(name,work)=>{await work();checks.push(name);console.log('PASS 
 async function until(test){for(let i=0;i<200;i++){if(test())return;await new Promise(resolve=>setTimeout(resolve,50));}throw Error('Synthetic state did not settle');}
 const groupState=()=>api('GET','/api/instructor/exam-pauses',instructorToken,{groupId:group.id});
 let browser,teacherPage,cadetPage;
+async function resizeCadet(size){
+ await cadetPage.waitForFunction(()=>!document.fullscreenElement);
+ const connection=await cadetPage.context().newCDPSession(cadetPage);
+ const {windowId,bounds}=await connection.send('Browser.getWindowForTarget');
+ if(bounds.windowState!=='normal')await connection.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'normal'}});
+ await connection.detach();await cadetPage.setViewportSize(size);
+}
 try{
  browser=await chromium.launch({headless:true,args:['--no-sandbox'],executablePath:process.env.LITAKOVA_CHROMIUM_EXECUTABLE});
  const tc=await browser.newContext({locale:'uk-UA',viewport:{width:1366,height:768}}),cc=await browser.newContext({locale:'uk-UA',viewport:{width:1366,height:768}});
@@ -71,6 +78,7 @@ try{
  });
  await check('Cadet freezes the question, answers and finish controls after receiving the pause',async()=>{
   await cadetPage.locator('[data-action=sync-exam]:not([disabled])').click();await cadetPage.locator('.exam-pause-panel').waitFor();
+  await cadetPage.waitForFunction(()=>!document.fullscreenElement);
   assert.equal(await cadetPage.locator('.run-question').isVisible(),false);assert.equal(await cadetPage.locator('.run-answers').evaluate(el=>el.disabled),true);assert.equal(await cadetPage.locator('[data-run-written]').isDisabled(),true);assert.equal(await cadetPage.locator('[data-action=finish]').isDisabled(),true);
   await until(()=>saved('cadet').run.frozenPauseId===saved('cadet').run.pauseId);
   const d=api('GET','/api/exam-session',cadet.token,{examPauseProtocol:1});assert.equal(d.document.value.answers[test.questions[1].id],'Відповідь до повітряної тривоги\nДругий рядок');
@@ -80,11 +88,12 @@ try{
   await cadetPage.waitForFunction(()=>document.querySelector('#timer-label')?.textContent==='Іспит призупинено');const timer=await cadetPage.locator('#timer').innerText();
   serverTime+=60*60000;clockOffset+=60*60000;await cadetPage.locator('[data-action=sync-exam]:not([disabled])').click();
   await cadetPage.waitForTimeout(1100);assert.equal(await cadetPage.locator('#timer').innerText(),timer);
-  await cadetPage.setViewportSize({width:390,height:844});assert.ok(await cadetPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  await cadetPage.screenshot({path:new URL('exam-paused-narrow.png',output).pathname});await cadetPage.setViewportSize({width:1366,height:768});
+  await resizeCadet({width:390,height:844});assert.ok(await cadetPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await cadetPage.screenshot({path:new URL('exam-paused-narrow.png',output).pathname});await resizeCadet({width:1366,height:768});
  });
  await check('Reload and Continue retain the pause and the saved text',async()=>{
   await cadetPage.reload();await cadetPage.locator('.layout').waitFor();await cadetPage.locator('[data-action=resume]').first().click();await cadetPage.locator('.exam-pause-panel').waitFor();
+  await cadetPage.waitForFunction(()=>!document.fullscreenElement);
   assert.equal(await cadetPage.locator('.run-answers').evaluate(el=>el.disabled),true);assert.equal(saved('cadet').run.answers[test.questions[1].id],'Відповідь до повітряної тривоги\nДругий рядок');
  });
  await check('A teacher restart confirms a previous resume command and cannot inadvertently pause again',async()=>{
