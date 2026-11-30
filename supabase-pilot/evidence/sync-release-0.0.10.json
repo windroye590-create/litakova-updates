@@ -1,0 +1,18 @@
+{
+  "version": "0.0.10",
+  "versionCode": 10,
+  "sourceCommit": "959f32eb35cdc4420d572c667ea4ac007fa8e676",
+  "workflow": "https://github.com/windroye590-create/litakova-updates/actions/runs/46298330195",
+  "allSixCIJobsPassed": true,
+  "exeSHA256": "98697858c961ec819c851caa59c7695f5e05fa803295245246c8ec897e69b999",
+  "exeBytes": 3250938,
+  "downloadUrl": "https://github.com/windroye590-create/litakova-updates/releases/download/supabase-updates/Litakova-Komisiia-Supabase-0.0.10.exe",
+  "databaseMigrationRequired": false,
+  "existingRemoteDocumentsModifiedByFix": false,
+  "originalIssueReproducedOnRealPostgres": true,
+  "syncRegressionChecks": 10,
+  "profileBrowserChecks": 5,
+  "updateBrowserChecks": 6,
+  "actualWindowsPublicDownloadAndUpgradeVerified": true,
+  "stableLatestPreserved": "v1.2.57"
+}

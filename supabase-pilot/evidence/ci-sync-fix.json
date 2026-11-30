@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-29T19:00:20.559Z",
+  "syntheticOnly": true,
+  "passed": 10,
+  "checks": [
+    "A real JSONB acknowledgement with reordered nested keys is accepted",
+    "A second PC restores exactly the same draft without a phantom pending change",
+    "Existing state left by the old false-acknowledgement error recovers without clearing the draft",
+    "Unsaved edits bypass the clean polling cooldown while unchanged polling remains throttled",
+    "Typing during an upload leaves newer text pending instead of falsely acknowledging it",
+    "A lost acknowledgement plus newer local typing replays safely without a false conflict",
+    "A real edit from a second PC still creates a conflict and preserves both versions",
+    "A genuinely changed acknowledgement payload is rejected and remains recoverable",
+    "Question and answer array order remains significant",
+    "Deletion and null values synchronize without phantom rewrites"
+  ],
+  "backend": "actual PostgreSQL JSONB",
+  "client": "generated Supabase account-sync.js"
+}

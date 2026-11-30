@@ -1,0 +1,12 @@
+{
+  "date": "2026-11-29T19:01:37Z",
+  "version": "0.0.10",
+  "sha256": "98697858c961ec819c851caa59c7695f5e05fa803295245246c8ec897e69b999",
+  "checks": [
+    "Actual Windows WinHTTP downloads and verifies the new EXE from the public Supabase GitHub channel",
+    "Signed staged release is installed automatically on next startup by actual Windows helper",
+    "Previous executable remains available as a verified rollback copy",
+    "Existing profile data and stable commission files remain unchanged"
+  ],
+  "publicGitHubDownloadVerified": true
+}
