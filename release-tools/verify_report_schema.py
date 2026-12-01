@@ -11,12 +11,15 @@ from urllib.request import Request
 
 from appscript_deploy import config,read_json,require
 
-def verify(settings,build,read=read_json,pause=time.sleep,attempts=5):
+def reports_ready(reply):
+    return reply.get('formattedResultsReady') is True and (reply.get('perTestResults') is not True or reply.get('perTestResultsReady') is True)
+
+def verify(settings,build,read=read_json,pause=time.sleep,attempts=40):
     for attempt in range(attempts):
         ready=read(Request(settings['webAppUrl']+'?reports_check='+str(time.time_ns()),headers={'Cache-Control':'no-cache'}))
         require(ready.get('ok') is True and ready.get('serverBuild')==build,'Unexpected server during spreadsheet migration')
         require(ready.get('formattedReports') is True and ready.get('intakeArchives') is True,'The deployed server lacks Excel reports')
-        if ready.get('formattedResultsReady') is True:return {'status':'passed','serverBuild':build,'spreadsheetLayoutReady':True}
+        if reports_ready(ready):return {'status':'passed','serverBuild':build,'spreadsheetLayoutReady':True,'perTestResultsReady':ready.get('perTestResultsReady') is True}
         # The normal groups request runs the existing schema initializer under
         # its script lock; it never starts an intake or changes learning data.
         body={'action':'api','method':'GET','path':'/api/groups','body':{'initializeReports':True},'writtenProtocol':1,'choiceProtocol':2}
@@ -25,8 +28,8 @@ def verify(settings,build,read=read_json,pause=time.sleep,attempts=5):
         if reply.get('ok') is True:
             updated=read(Request(settings['webAppUrl']+'?reports_check='+str(time.time_ns()),headers={'Cache-Control':'no-cache'}))
             require(updated.get('serverBuild')==build,'Server changed during spreadsheet migration')
-            if updated.get('formattedResultsReady') is True:return {'status':'passed','serverBuild':build,'spreadsheetLayoutReady':True}
-        if attempt+1<attempts:pause(10)
+            if reports_ready(updated):return {'status':'passed','serverBuild':build,'spreadsheetLayoutReady':True,'perTestResultsReady':updated.get('perTestResultsReady') is True}
+        if attempt+1<attempts:pause(3)
     raise RuntimeError('Spreadsheet layout is still pending. The new server retains the migration backup; rerun release to resume it.')
 
 def verify_deployment(settings,receipt,**options):

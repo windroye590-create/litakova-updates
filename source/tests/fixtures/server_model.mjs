@@ -48,6 +48,7 @@ class Range {
   }
   getDisplayValues() {return this.getValues().map(row=>row.map(value=>String(value)));}
   setValue(value) { return this.setValues([[value]]); }
+  setFormula(value) {this.setValue(value);this.sheet.formulas.set(this.row+':'+this.column,value);return this;}
   setFontWeight() { return this; }
   setBackground() { return this; }
   setBackgrounds() { return this; }
@@ -140,6 +141,7 @@ class Spreadsheet {
   getUrl() { return `https://docs.google.com/spreadsheets/d/${this.id}/edit`; }
   getSheets() { return [...this.sheets.values()]; }
   getSheetByName(name) { return this.sheets.get(name) || null; }
+  getSheetById(id) {return this.getSheets().find(sheet=>sheet.id===id)||null;}
   insertSheet(name) {
     const sheet = new Sheet(name);
     sheet.book=this;
@@ -213,7 +215,7 @@ const context = vm.createContext({
   },
   PropertiesService: {getScriptProperties: () => properties},
   CacheService: {getScriptCache: () => cache},
-  LockService: {getScriptLock: () => lock},
+  LockService: {getScriptLock: () => lock,getUserLock:()=>({tryLock:()=>true,releaseLock(){}})},
   Utilities: {
     Charset:{UTF_8:"UTF-8"},
     DigestAlgorithm: {SHA_256:"sha256"},

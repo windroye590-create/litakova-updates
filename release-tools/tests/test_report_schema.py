@@ -60,4 +60,11 @@ class ReportMigrationTests(unittest.TestCase):
         def read(request):return {'ok':True,'groups':[]} if request.data else self.ready()
         with self.assertRaisesRegex(RuntimeError,'retains the migration backup'):schema.verify(self.settings,self.build,read=read,pause=lambda _:None,attempts=2)
 
+    def test_per_test_tabs_must_be_finished_before_the_release_is_published(self):
+        responses=[self.ready(True,perTestResults=True,perTestResultsReady=False),{'ok':True,'groups':[]},self.ready(True,perTestResults=True,perTestResultsReady=False),self.ready(True,perTestResults=True,perTestResultsReady=False),{'ok':True,'groups':[]},self.ready(True,perTestResults=True,perTestResultsReady=True)]
+        calls=[]
+        def read(request):calls.append(request);return responses.pop(0)
+        result=schema.verify(self.settings,self.build,read=read,pause=lambda _:None)
+        self.assertTrue(result['perTestResultsReady']);self.assertEqual(sum(r.data is not None for r in calls),2)
+
 if __name__=='__main__':unittest.main()
