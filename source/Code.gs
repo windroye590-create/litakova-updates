@@ -16,8 +16,8 @@ const PUBLIC_SYNC_RETRY = 'LK_PUBLIC_SYNC_RETRY_V1';
 const PUBLIC_SYNC_DELAY_MS = 30000;
 const REVIEW_LEASE_MS = 120000;
 const REVIEW_LEASE_PREFIX = 'LK_REVIEW_SESSION_V1_';
-const LATEST_APP_VERSION_CODE = 185;
-const LATEST_APP_VERSION_NAME = '1.2.61';
+const LATEST_APP_VERSION_CODE = 186;
+const LATEST_APP_VERSION_NAME = '1.2.62';
 const APP_DOWNLOAD_URL_PROPERTY = 'PC_DOWNLOAD_URL';
 const ROLE_INSTRUCTOR = 'instructor';
 const ROLE_CADET = 'cadet';
@@ -57,6 +57,7 @@ const SHEETS = Object.freeze({
   materialChunks: '_Частини_матеріалів',
   materialProgress: '_Перегляди_матеріалів',
   cadetNotes: '_Примітки_курсантів',
+  cadetMilitary: '_Реквізити_курсантів',
   answerChanges: '_Виправлення_відповідей',
   pcState: '_Чернетки_ПК',
   examRecoveries: '_Відновлення_іспитів'
@@ -74,6 +75,7 @@ const HEADERS = Object.freeze({
   materialChunks: ['ID файлу','Частина','Base64'],
   materialProgress: ['ID матеріалу','Ревізія','ID курсанта','Сторінка','Найбільша сторінка','Сторінок','Відкрито','Оновлено'],
   cadetNotes: ['ID курсанта','ID запиту','ID інструктора','Примітка JSON','Створено'],
+  cadetMilitary: ['ID курсанта','Реквізити JSON','Ревізія','Оновлено','ID інструктора','ID запиту'],
   answerChanges: ['ID зміни','ID результату','ID курсанта','Частина','Усього частин','Довжина JSON','SHA256','Дані JSON'],
   users: ['ID', 'Логін', 'ПІБ', 'Група', 'Роль', 'Хеш пароля', 'Сіль пароля', 'Активний', 'Створено', 'Публікація таблиці'],
   groups: ['ID', 'Назва', 'Створив', 'Створено', 'Архівна', 'Ревізія'],
@@ -139,7 +141,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-fa9a874e08020f9c',
+    serverBuild: 'pc-api26-cb9a38b19952e828',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
@@ -171,6 +173,7 @@ function doGet() {
     cadetDeletion: true,
     cadetTransfer: true,
     cadetCard: true,
+    cadetMilitaryProfile: true,
     formattedReports: true,
     formattedResultsReady: publicReportLayoutReady_(),
     intakeArchives: true,
@@ -241,7 +244,7 @@ function doPost(e) {
     // Older clients retain their original immediate-publication behavior.
     deferPublicSync_ = request && request.deliveryProtocol === 1 && request.action === 'api'
       && (String(request.method).toUpperCase() === 'POST'
-        && (request.path === '/api/results' || request.path === '/api/instructor/exam-pauses' || /^\/api\/exam-session\//.test(String(request.path)) || /^\/api\/tests\/[^/]+\/start$/.test(String(request.path))
+        && (request.path === '/api/results' || request.path === '/api/instructor/exam-pauses' || /^\/api\/instructor\/cadets\/[^/]+\/military$/.test(String(request.path)) || /^\/api\/exam-session\//.test(String(request.path)) || /^\/api\/tests\/[^/]+\/start$/.test(String(request.path))
           || request.path === '/api/account-state/document' && request.body && request.body.key === 'training')
         || String(request.method).toUpperCase() === 'GET' && (request.path === '/api/exam-session' || request.path === '/api/instructor/exam-pauses'));
     noteAttemptTraffic_(request);
@@ -540,7 +543,7 @@ function continueIntake_(actor,body) {
     else if(phase==='testParts'){
       var existing=Object.create(null);listTests_(false).forEach(function(t){existing[String(t.id)]=true;});
       done=intakeDeleteRows_(sheet_('testParts'),function(row){return String(row[0])!==''&&!existing[String(row[0])];},true);
-    }else if(phase==='audit')done=intakeDeleteRows_(sheet_('cadetNotes'),all)&&intakeDeleteRows_(sheet_('audit'),function(row){return ['cadet','result'].indexOf(String(row[4]))>=0;});
+    }else if(phase==='audit')done=(!cadetMilitarySheet_(false)||intakeDeleteRows_(cadetMilitarySheet_(false),all))&&intakeDeleteRows_(sheet_('cadetNotes'),all)&&intakeDeleteRows_(sheet_('audit'),function(row){return ['cadet','result'].indexOf(String(row[4]))>=0;});
     else if(phase==='sync')done=intakeDeleteRows_(sheet_('sync'),function(row){return String(row[1]).indexOf('result:')===0;});
     else if(phase==='results')done=intakeDeleteRows_(sheet_('answerChanges'),all)&&intakeDeleteRows_(sheet_('deletedResults'),all)&&intakeDeleteRows_(sheet_('results'),all);
     else if(phase==='users')done=intakeDeleteRows_(sheet_('users'),function(row){return row[4]===ROLE_CADET&&targets[String(row[0])];});
@@ -608,7 +611,7 @@ function workspaceRevisions_(user,all) {
 function conditionalWorkspace_(user,body) {
   var all=body.allResults===true,known=body.known||{},before=workspaceRevisions_(user,all),props=PropertiesService.getScriptProperties();
   var busy=props.getProperty('LK_WORKSPACE_WRITE'),changes={},out={workspaceProtocol:1,user:publicUser_(user),revisions:before,changes:changes,
-    capabilities:{userNameEditing:true,answerCorrections:true,fastTestStart:true,deferredResultStats:true,cadetCriticalPath:true,singleAttempt:true,deletedAttemptRetakes:true,resultDeletion:user.role===ROLE_INSTRUCTOR,privateLocalStorage:true,trainingResume:true,testAccess:true,newIntake:true,reviewPresence:true,chunkedTests:true,examRecovery:true,testDeletion:true,multipleChoice:true,examResume:true,pcAccountSync:true,writtenTests:true,conditionalWorkspace:true,listPerformance:true,materials:true,groupArchive:true,bulkAssignment:true,filteredAnalytics:true,cadetTransfer:true,cadetCard:true,formattedReports:true,intakeArchives:true,examPause:true},resultScope:all?'all':'recent',intakeGeneration:props.getProperty('LK_INTAKE_GENERATION')||'0'};
+    capabilities:{userNameEditing:true,answerCorrections:true,fastTestStart:true,deferredResultStats:true,cadetCriticalPath:true,singleAttempt:true,deletedAttemptRetakes:true,resultDeletion:user.role===ROLE_INSTRUCTOR,privateLocalStorage:true,trainingResume:true,testAccess:true,newIntake:true,reviewPresence:true,chunkedTests:true,examRecovery:true,testDeletion:true,multipleChoice:true,examResume:true,pcAccountSync:true,writtenTests:true,conditionalWorkspace:true,listPerformance:true,materials:true,groupArchive:true,bulkAssignment:true,filteredAnalytics:true,cadetTransfer:true,cadetCard:true,cadetMilitaryProfile:true,formattedReports:true,intakeArchives:true,examPause:true},resultScope:all?'all':'recent',intakeGeneration:props.getProperty('LK_INTAKE_GENERATION')||'0'};
   if(user.role===ROLE_INSTRUCTOR)out.intake=intakeStatus_();
   if(known.groups!==before.groups)changes.groups=listGroups_();
   if(known.tests!==before.tests)changes.tests=listTestsForUser_(user);
@@ -704,11 +707,12 @@ function routeApi_(request) {
   if(answerEditMatch&&method==='GET')return resultAnswersEditor_(user,decodePart_(answerEditMatch[1]));
   if(answerEditMatch&&method==='POST')return correctResultAnswers_(user,decodePart_(answerEditMatch[1]),body);
 
-  var cadetCardMatch=path.match(/^\/api\/instructor\/cadets\/([^/]+)(\/notes)?$/);
+  var cadetCardMatch=path.match(/^\/api\/instructor\/cadets\/([^/]+)(\/(?:notes|military))?$/);
   if(cadetCardMatch){
     var cadetId=decodePart_(cadetCardMatch[1]);
     if(method==='GET'&&!cadetCardMatch[2])return instructorCadetCard_(cadetId,body);
-    if(method==='POST'&&cadetCardMatch[2])return addCadetNote_(user,cadetId,body);
+    if(method==='POST'&&cadetCardMatch[2]==='/notes')return addCadetNote_(user,cadetId,body);
+    if(method==='POST'&&cadetCardMatch[2]==='/military')return updateCadetMilitary_(user,cadetId,body);
   }
 
   if(method === 'GET' && path === '/api/instructor/intake')return intakePreview_(user);
@@ -878,6 +882,8 @@ function ensureSchema_(lockHeld, force) {
     if(force||!schemaReady){
     var spreadsheet = spreadsheet_();
     Object.keys(SHEETS).forEach(function (key) {
+      // Only an explicit instructor save initializes this optional storage.
+      if(key==='cadetMilitary')return;
       ensureSheet_(spreadsheet, SHEETS[key], HEADERS[key], false, force);
     });
     migrateTestQuestionCounts_();
@@ -3283,6 +3289,7 @@ function deleteCadet_(id, actor, body, preview) {
   });
   planPrivate('materialProgress', function (row) { return String(row[2]) === id; });
   planPrivate('cadetNotes', function (row) { return String(row[0]) === id; });
+  if(cadetMilitarySheet_(false))planPrivate('cadetMilitary',function(row){return String(row[0])===id;});
   var draftOwners = Object.create(null);
   planPrivate('pcState', function (row) {
     if (String(row[0]) === id) return true;
@@ -3688,8 +3695,57 @@ function cadetNoteFromRow_(row) {
   var data=JSON.parse(String(row[3]||'{}'));
   return {id:String(row[1]),cadetId:String(row[0]),authorId:String(row[2]),authorName:String(data.authorName||''),text:String(data.text||''),createdAt:iso_(row[4])};
 }
+function cadetMilitarySheet_(create) {
+  var book=spreadsheet_(),sheet=book.getSheetByName(SHEETS.cadetMilitary),headers=HEADERS.cadetMilitary;
+  if(!sheet)return create?ensureSheet_(book,SHEETS.cadetMilitary,headers,false,false):null;
+  if(sheet.getMaxColumns()<headers.length)fail_('Пошкоджено структуру реквізитів курсантів.','CADET_MILITARY_SCHEMA');
+  var actual=sheet.getRange(1,1,1,headers.length).getValues()[0];
+  if(headers.some(function(h,i){return actual[i]!==h;}))fail_('Змінено заголовки реквізитів курсантів.','CADET_MILITARY_SCHEMA');
+  return sheet;
+}
+function cadetMilitaryIndex_(ids) {
+  var sheet=cadetMilitarySheet_(false),map=Object.create(null),wanted=ids?Object.create(null):null;
+  if(wanted)ids.forEach(function(uid){wanted[String(uid)]=true;});
+  if(!sheet||sheet.getLastRow()<2)return map;
+  var rows=sheet.getRange(2,1,sheet.getLastRow()-1,HEADERS.cadetMilitary.length).getValues();
+  rows.forEach(function(row,index){
+    var uid=String(row[0]||'');if(!uid||wanted&&!wanted[uid])return;
+    var value;try{value=JSON.parse(String(row[1]||''));}catch(ignored){}
+    var revision=Number(row[2]);
+    if(map[uid]||!value||typeof value.militaryUnit!=='string'||value.militaryUnit.length>30||typeof value.militaryRank!=='string'||value.militaryRank.length>40||!Number.isSafeInteger(revision)||revision<1)fail_('Не вдалося перевірити збережені реквізити курсантів.','CADET_MILITARY_SCHEMA');
+    map[uid]={militaryUnit:value.militaryUnit,militaryRank:value.militaryRank,revision:revision,updatedAt:iso_(row[3]),authorId:String(row[4]),requestId:String(row[5]),row:index+2};
+  });
+  return map;
+}
+function cadetMilitaryPublic_(cadet,record) {
+  var out=publicUser_(cadet),value=record||{};
+  out.militaryUnit=value.militaryUnit||'';out.militaryRank=value.militaryRank||'';
+  out.militaryRevision=value.revision||0;out.militaryUpdatedAt=value.updatedAt||'';
+  return out;
+}
+function attachCadetMilitary_(cadets) {
+  var map=cadetMilitaryIndex_(cadets.map(function(cadet){return String(cadet.id);}));
+  return cadets.map(function(cadet){return cadetMilitaryPublic_(cadet,map[String(cadet.id)]);});
+}
+function updateCadetMilitary_(actor,id,body) {
+  requireRole_(actor,ROLE_INSTRUCTOR);
+  var cadet=requireCardCadet_(id),uid=String(cadet.id);
+  if(typeof body.militaryUnit!=='string'||typeof body.militaryRank!=='string'||!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision<0||typeof body.requestId!=='string'||!/^[A-Za-z0-9_-]{8,80}$/.test(body.requestId))fail_('Не вдалося перевірити реквізити для збереження.','INVALID_CADET_MILITARY');
+  var unit=body.militaryUnit.trim(),rank=body.militaryRank.trim();
+  if(unit.length>30||rank.length>40||/[\p{Cc}\p{Cf}]/u.test(unit+rank))fail_('В/ч — до 30 символів, звання — до 40, без службових символів.','INVALID_CADET_MILITARY');
+  var old=cadetMilitaryIndex_([uid])[uid]||{militaryUnit:'',militaryRank:'',revision:0};
+  var same=old.militaryUnit===unit&&old.militaryRank===rank;
+  if(old.requestId===body.requestId&&old.authorId===String(actor.id)&&!same)fail_('Ключ збереження вже використано для інших реквізитів.','CADET_MILITARY_CONFLICT');
+  if(same)return {saved:true,changed:false,militaryProfileProtocol:1,cadet:cadetMilitaryPublic_(cadet,old)};
+  if(body.expectedRevision!==old.revision)fail_('Реквізити вже змінив інший інструктор. Завантажте збережені дані перед редагуванням.','CADET_MILITARY_CHANGED');
+  beginWorkspaceChange_(['cadets']);
+  var now=new Date().toISOString(),value={militaryUnit:unit,militaryRank:rank},sheet=cadetMilitarySheet_(true),row=[uid,JSON.stringify(value),old.revision+1,now,String(actor.id),body.requestId];
+  if(old.row)sheet.getRange(old.row,1,1,row.length).setValues([row]);else sheet.appendRow(row);
+  logAudit_(actor,'CADET_MILITARY_UPDATE','cadet',uid,cadet.fullName,'Оновлено в/ч та військове звання.');
+  return {saved:true,changed:true,militaryProfileProtocol:1,cadet:cadetMilitaryPublic_(cadet,{militaryUnit:unit,militaryRank:rank,revision:old.revision+1,updatedAt:now})};
+}
 function instructorCadetCard_(id,options) {
-  var cadet=requireCardCadet_(id),uid=String(cadet.id),materials=[];
+  var cadet=requireCardCadet_(id),uid=String(cadet.id),materials=[],military=cadetMilitaryIndex_([uid])[uid];
   if(!options||options.includeMaterials!==false){
     var groups=listGroups_(),progress=Object.create(null),visited=Object.create(null);
     dataRows_('materialProgress').forEach(function(row){
@@ -3701,7 +3757,7 @@ function instructorCadetCard_(id,options) {
       return {material:publicMaterial_(item),assigned:canReadMaterial_(item,cadet,groups),progress:progress[item.id+':'+item.revision]||null};
     });
   }
-  return {cadetCardProtocol:1,cadet:publicUser_(cadet),results:listResults_(uid),tests:listTestsForUser_(cadet),materials:materials,
+  return {cadetCardProtocol:1,militaryProfileProtocol:1,cadet:cadetMilitaryPublic_(cadet,military),results:listResults_(uid),tests:listTestsForUser_(cadet),materials:materials,
     recoveries:listExamRecoveries_(cadet,true),notes:dataRows_('cadetNotes').filter(function(row){return String(row[0])===uid;}).map(cadetNoteFromRow_).reverse(),updatedAt:new Date().toISOString()};
 }
 function addCadetNote_(actor,id,body) {
@@ -4713,6 +4769,7 @@ function instructorReportData_(actor,body,options) {
     cadets=cadets.filter(function(u){return namedTests.length||present[String(u.id)]||normalize_([u.fullName,u.username,u.groupName].join(' ')).indexOf(query)>=0;});
     scope.push('Пошук: '+cleanText_(body.query,180));
   }
+  cadets=attachCadetMilitary_(cadets);
   if(JSON.stringify(workspaceRevisions_(actor,true))!==revision)fail_('Результати зараз змінюються. Повторіть експорт.','STATE_BUSY');
   return {reportProtocol:1,userId:String(actor.id),generatedAt:options.generatedAt||new Date().toISOString(),scope:options.name||scope.join(' · ')||'Усі групи та тести',results:results,cadets:cadets,tests:tests,groups:groups};
 }

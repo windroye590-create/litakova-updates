@@ -521,6 +521,7 @@ function forgetResultDetails(a,resultId){
 function forgetCadetResults(a,cadetIds,resultIds=[]){
  if(a.cadetCardCache&&cadetIds.has(id(a.cadetCardCache.cadet.id)))delete a.cadetCardCache;
  for(const uid of Object.keys(a.cadetNoteDrafts||{}))if(cadetIds.has(id(uid)))delete a.cadetNoteDrafts[uid];
+ for(const uid of Object.keys(a.cadetMilitaryDrafts||{}))if(cadetIds.has(id(uid)))delete a.cadetMilitaryDrafts[uid];
  const removedResults=new Set(resultIds.map(id));
  const count=a.results.length;
  function keepResult(result){
@@ -699,7 +700,7 @@ function clearOldIntakeState(generation){
  const a=account();if((a.intakeGeneration||'0')===generation)return false;
  a.deletedTestIds=[];
  if(instructor()){
-  a.gradingDrafts={};a.answerCorrectionDrafts={};a.reviews={};a.cadetNoteDrafts={};delete a.cadetCardCache;reviewQueue=[];examRecoveryQueue=[];reviewQueueToken='';reviewQueueUpdatedAt=0;grading=null;answerEdit=null;void reviewPresence.stop();
+  a.gradingDrafts={};a.answerCorrectionDrafts={};a.reviews={};a.cadetNoteDrafts={};a.cadetMilitaryDrafts={};delete a.cadetCardCache;reviewQueue=[];examRecoveryQueue=[];reviewQueueToken='';reviewQueueUpdatedAt=0;grading=null;answerEdit=null;void reviewPresence.stop();
   if(['grading','answer-correction','cadet-card'].includes(page))page='cadets';
   if(a.pcSync){for(const key of ['revisions','shadow','requests','conflicts'])for(const name of Object.keys(a.pcSync[key]||{}))if(name.startsWith('grading:'))delete a.pcSync[key][name];a.pcSync.cursor='';}
   accountSync.reset();

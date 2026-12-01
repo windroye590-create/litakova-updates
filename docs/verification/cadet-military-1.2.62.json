@@ -1,0 +1,90 @@
+{
+  "version": "1.2.62",
+  "versionCode": 186,
+  "commission": "litakova-google",
+  "feature": "shared cadet military unit and rank in card and Word",
+  "requiresServerDeployment": true,
+  "backwardCompatibleApi": 26,
+  "tests": {
+    "militaryServer": {
+      "status": "passed",
+      "passed": 15,
+      "checks": [
+        "Existing cadet reads and a blank card do not create optional metadata storage",
+        "Only instructors can change a cadet military profile; instructor IDs are rejected",
+        "One explicit save preserves leading zeroes and is visible from a fresh card by stable cadet ID",
+        "Retry after a lost acknowledgement neither duplicates records nor repeats the audit event",
+        "An older instructor edit cannot overwrite a newer revision",
+        "A delayed original request cannot roll back newer data",
+        "Invalid types, oversized fields, controls and revisions never replace a saved record",
+        "Formula-shaped input stays a JSON string and blank fields can be explicitly cleared",
+        "A Word export receives the saved unit and rank through its existing single filtered report",
+        "The cadet exam, training and workspace paths never read instructor military metadata",
+        "An unrelated damaged metadata row cannot block another cadet card",
+        "Group transfer preserves unit and rank without touching credentials, results or session validity",
+        "Updating military details during an active exam preserves its deadline, answers and valid session",
+        "Deleting a cadet clears only that cadet military record",
+        "New intake cleanup clears optional metadata for the departing cohort"
+      ],
+      "productionRequests": 0,
+      "metadataStorageLazy": true,
+      "cadetPathsDoNotReadMetadata": true
+    },
+    "militaryBrowser": {
+      "status": "passed",
+      "passed": 10,
+      "checks": [
+        "An instructor sees optional empty unit and rank fields without creating storage",
+        "Typing stores a private local draft without posting metadata and it survives restart",
+        "Lost acknowledgement retains one immutable write and retry confirms it without duplicating rows",
+        "Another actual instructor browser reads the saved unit and rank through the existing card request",
+        "A stale edit from the first PC cannot overwrite a newer edit on the second PC",
+        "Namesake cadets and their private unsaved drafts remain separate",
+        "Standard Word automatically places saved unit and rank into the matching cadet row using one report read",
+        "The instructor personal Word template receives the same saved unit and rank without additional requests",
+        "The military fields fit narrow windows in light and dark themes",
+        "Cadets do not see instructor metadata editing or issue profile requests"
+      ],
+      "actualAppAndServer": true,
+      "actualInstructorBrowsers": 2,
+      "wordParsersVerified": true,
+      "productionRequests": 0,
+      "pageErrors": []
+    },
+    "loadIsolation": {
+      "cadetServerFunctionsUnchanged": [
+        "startTraining_",
+        "requireSession_",
+        "findUserById_",
+        "userFromRow_",
+        "publicUser_",
+        "resultGrading_",
+        "routeExam_"
+      ],
+      "cadetClientAndSyncFunctionsUnchanged": true,
+      "newBackgroundRequests": 0,
+      "metadataReadsInCadetPaths": 0,
+      "metadataBulkReadsPerWordExport": 1,
+      "profileStorageCreatedOnlyOnExplicitInstructorSave": true,
+      "existingUsersAndResultsSchemasUnchanged": true,
+      "serverBuild": "pc-api26-cb9a38b19952e828"
+    }
+  },
+  "verification": {
+    "existingModelSuite": "npm test passed",
+    "newServerChecks": 15,
+    "newBrowserChecks": 10,
+    "actualInstructorBrowsers": 2,
+    "wordFormats": "standard and personal template parsed by independent Word reader",
+    "ordinaryWordBrowserChecks": 14,
+    "cadetCardBrowserChecks": 10,
+    "responsiveChecks": 271,
+    "startFinishBrowserChecks": 5,
+    "pauseBrowserChecks": 7,
+    "nativePE": "passed",
+    "packedAssets": 31,
+    "packagedStartup": "passed",
+    "releaseTools": "passed",
+    "newBackgroundRequests": 0
+  }
+}
