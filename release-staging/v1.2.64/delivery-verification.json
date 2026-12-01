@@ -1,0 +1,886 @@
+{
+  "delivery": {
+    "scope": "finish-delivery-reliability",
+    "status": "passed",
+    "passed": 25,
+    "failed": 0,
+    "checks": [
+      {
+        "name": "A temporary local transport failure retries automatically with byte-identical answers",
+        "status": "passed"
+      },
+      {
+        "name": "Previously permanent local-transport failures recover after a serialized restart without a manual force",
+        "status": "passed"
+      },
+      {
+        "name": "A lost acknowledgement after server commit retries the original key and creates one result",
+        "status": "passed"
+      },
+      {
+        "name": "A permanently invalid request is not automatically retried",
+        "status": "passed"
+      },
+      {
+        "name": "Finish freezes edits and saves the exact final answer while an earlier cloud save is still in flight",
+        "status": "passed"
+      },
+      {
+        "name": "Finish sends no network request before local intent storage has acknowledged the write",
+        "status": "passed"
+      },
+      {
+        "name": "Rapid repeated finish calls share one operation and create one result",
+        "status": "passed"
+      },
+      {
+        "name": "The final checkpoint stays unchanged after an interrupted finish and retries with the same request key",
+        "status": "passed"
+      },
+      {
+        "name": "A lost autosave acknowledgement is reconciled before the same frozen final checkpoint is submitted",
+        "status": "passed"
+      },
+      {
+        "name": "A local disk failure blocks transmission, keeps answers, and permits a later safe retry",
+        "status": "passed"
+      },
+      {
+        "name": "A serialized unfinished intent restores and automatically sends the frozen checkpoint",
+        "status": "passed"
+      },
+      {
+        "name": "A restart while finish waits behind an unacknowledged autosave preserves the final checkpoint",
+        "status": "passed"
+      },
+      {
+        "name": "A local-host failure while saving the intent is a disk-path failure and cannot be reported as safely queued",
+        "status": "passed"
+      },
+      {
+        "name": "An account change during a locally pending finish cannot send the old work as the new account",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid missing-result acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid foreign-result acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid other-test acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid nonterminal-completion acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid other-attempt acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid mismatched-envelope acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "An invalid missing-checkpoint acknowledgement keeps the frozen finish available for an idempotent retry",
+        "status": "passed"
+      },
+      {
+        "name": "A committed legacy completion with a finishing document remains compatible",
+        "status": "passed"
+      },
+      {
+        "name": "Server text normalization does not create a false unacknowledged-answer backup",
+        "status": "passed"
+      },
+      {
+        "name": "Discovery rejects a missing-test-id completion without discarding the durable finish",
+        "status": "passed"
+      },
+      {
+        "name": "Discovery rejects a coherent-other-test completion without discarding the durable finish",
+        "status": "passed"
+      }
+    ],
+    "requests": 120,
+    "requestLog": [
+      {
+        "method": "POST",
+        "path": "/api/instructor/groups",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/save",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/my-results",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/register",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/instructor/tests",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/start",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/exam-session/finish",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/exam-session",
+        "ok": true,
+        "code": null
+      }
+    ],
+    "sourceSHA256": "ad79a9942f32355d2669cc2a0bab11f2942239513772d4b11b49ea88c7eb31e4",
+    "productionRequests": 0,
+    "windowsRuntimeVerified": false
+  },
+  "pause": {
+    "status": "passed",
+    "passed": 22,
+    "checks": [
+      "Only instructors can read and change group pauses; invalid revisions are rejected",
+      "One shared pause freezes every active exam in the group without rewriting cadet documents",
+      "A paused timer stays frozen across a long interruption and the app cannot finish it",
+      "New exams are blocked during a pause; training and other groups remain available",
+      "Retrying a pause command is idempotent and competing commands require the latest revision",
+      "An old client cannot submit answers through a paused exam",
+      "A restart retains the pause and the saved answers without restarting the allowance",
+      "Resume adds exactly the interruption duration and keeps 35 remaining minutes",
+      "Repeated pauses accumulate once and the recorded duration excludes all paused time",
+      "An exam that expired before the pause is never revived",
+      "A late automatic finish discovers the remote pause instead of prematurely submitting",
+      "A pause and resume missed offline extend the deadline while retaining unsent answers",
+      "A lost frozen-checkpoint acknowledgement retries the identical request even after resume",
+      "A local storage failure cannot acknowledge or discard a frozen checkpoint",
+      "Moving a cadet to another group cannot bypass an unfinished paused exam",
+      "Retrying an old resume command cannot resume a newer emergency pause",
+      "A pause beginning exactly at an expired deadline cannot grant new time",
+      "Malformed pause metadata is rejected before changing the local answers or timing",
+      "A legacy pre-update attempt is assigned its original group without resetting the deadline",
+      "An automatic deadline result preserves the final local answers that the server could not accept",
+      "Failed local preservation after a late completion cannot clear the final checkpoint",
+      "A 200-question local copy bounds optional context while preserving every unaccepted answer"
+    ],
+    "backend": "actual Code.gs with isolated synthetic Sheets",
+    "controller": "actual exam-session.js",
+    "productionRequests": 0
+  },
+  "pauseUI": {
+    "status": "passed",
+    "passed": 9,
+    "checks": [
+      "Instructor finds group pause controls while cadets have no instructor pause action",
+      "An unverifiable pause acknowledgement keeps one durable command; retry does not pause twice",
+      "Cadet freezes the question, answers and finish controls after receiving the pause",
+      "Paused view fits a narrow window and the timer does not count an hour-long interruption",
+      "Reload and Continue retain the pause and the saved text",
+      "A teacher restart confirms a previous resume command and cannot inadvertently pause again",
+      "Resume restores editing and completion records active time only",
+      "An unverified final result stays frozen and automatically retries the identical finish without losing answers",
+      "Late local answers remain downloadable after the authoritative deadline result and a reload"
+    ],
+    "errors": [],
+    "productionRequests": 0,
+    "backend": "actual Code.gs on isolated synthetic Sheets",
+    "clients": "actual app.js in independent instructor and cadet browsers"
+  }
+}

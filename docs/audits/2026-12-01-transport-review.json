@@ -1,0 +1,66 @@
+{
+  "publication": {
+    "status": "passed",
+    "version": "1.2.64",
+    "code": 188,
+    "api": 26,
+    "implementationCommit": "bd8fe6ae21ee0ef291c73f66a9afcd5dd0641c75",
+    "releaseSourceCommit": "25f1a8ad34f8b7e10161c0bc04508e0a8ea62fc3",
+    "releaseUrl": "https://github.com/windroye590-create/litakova-updates/releases/tag/v1.2.64",
+    "sha256": "6b3fc4cd629cdcdfbbc64e93860e67e71cce3d88c3bd38e1c59bd52f394c9937",
+    "executableBytes": 3289376,
+    "releaseWorkflowRun": 46716547307,
+    "automationVerificationRun": 46715318830,
+    "nativeWindowsWorkflowRun": 46717917920,
+    "latestStableReleaseVerified": true,
+    "allFourPublicFilesMatchChannel": true,
+    "publicCatalogSignatureVerified": true,
+    "packedAssets": 31,
+    "actualWindowsHostVerified": true,
+    "nativeWindowsChecks": 16,
+    "actualWinHTTPCompressionChecks": 5,
+    "deliveryChecks": 25,
+    "examPauseChecks": 22,
+    "examPauseUIChecks": 9,
+    "compactExamChecks": 24,
+    "cadetMenuScenarios": 30,
+    "cadetMenuRealClicks": 111,
+    "cadetMenuProductionRequests": 0,
+    "serverWillChange": true,
+    "serverSemanticSHA256": "0686b9f2fada556c61483b6531de52a9591b29c0b5ab9f49b10234372004fa39",
+    "serverBuild": "pc-api26-0686b9f2fada556c",
+    "formattedResultsReady": true,
+    "perTestResultsReady": true,
+    "liveGoogleLoadMeasuredForThisRelease": false,
+    "fpvChanged": false,
+    "verifiedAt": "2026-12-01T18:43:57.357123+00:00",
+    "artifactDigests": {
+      "automation-verification": "89832cf18103c83c85e7a8b72ea09c163081d69b1811789bdec9812674c9b83e",
+      "release-verification": "831e2c4e143b44c58293d0219390f5ae498db33bbb22a9e763527830cbd33ed3",
+      "windows-native-storage-audit": "93138b87e45e5b2ed9edc43538ac70a3a499889ff7a6ccab8de0fb0fa6198fe7"
+    }
+  },
+  "sourceBeforeAudit": "034d4644d6263a0a03c6a4fea603d1295eb049be",
+  "localChecks": {
+    "npmTest": "passed",
+    "npmTestUI": "passed",
+    "releaseToolTests": 65,
+    "packedStartupScenarios": 11,
+    "productionLoadRun": false
+  },
+  "readOnlyGoogleFormulaCheck": {
+    "formulas": 16,
+    "errors": 0,
+    "perTestTabs": 12,
+    "readOnly": true
+  },
+  "findingsFixed": [
+    "Invalid completion acknowledgement could clear the frozen finish before result validation",
+    "Discovery could accept a coherent foreign test identity for the same attempt",
+    "Automatic expiry returned finishing after the authoritative result committed",
+    "Newer local answers excluded by the authoritative deadline result were not retained separately",
+    "CI lacked dependencies for independent Word validation",
+    "Deployment report verifier lacked a bounded read-only wait for the exact prior build"
+  ],
+  "lateAnswersPolicy": "Preserved locally with explicit owner download; authoritative deadline and score unchanged; instructor corrections remain explicit."
+}
