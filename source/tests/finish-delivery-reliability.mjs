@@ -122,5 +122,44 @@ await check('An account change during a locally pending finish cannot send the o
  pc.diskHook(async()=>{if(first){first=false;entered.resolve();await release.promise;}});const finishing=pc.controller.finish();await entered.promise;pc.switch();release.resolve();await finishing;
  assert.equal(pc.sent.filter(r=>r.path.endsWith('/finish')).length,0);
 });
+for(const fault of ['missing-result','foreign-result','other-test','nonterminal-completion','other-attempt','mismatched-envelope','missing-checkpoint'])await check('An invalid '+fault+' acknowledgement keeps the frozen finish available for an idempotent retry',async()=>{
+ const p=person(),pc=exam(p),t=newExam();await pc.controller.start(t.id);pc.a.run.answers[t.questions[0].id]='Остаточний текст до перевірки підтвердження';
+ pc.rpcHook((m,path,b,token)=>{
+  const reply=clone(api(m,path,token,b));
+  if(path.endsWith('/finish')){
+   if(fault==='missing-result')delete reply.completion.result;
+   if(fault==='foreign-result')reply.completion.result.userId='another-cadet';
+   if(fault==='other-test')reply.completion.result.testId='another-test';
+   if(fault==='nonterminal-completion')reply.document.value.status='active';
+   if(fault==='other-attempt')reply.document.value.submissionId='another-submission';
+   if(fault==='mismatched-envelope'){reply.document.value.test.id='another-test';reply.completion.result.testId='another-test';}
+   if(fault==='missing-checkpoint')delete reply.document.value.answers;
+  }
+  return reply;
+ });
+ await assert.rejects(()=>pc.controller.finish(),x=>['BAD_RESULT_RESPONSE','BAD_EXAM_STATE'].includes(x.code));
+ assert.equal(pc.completed.length,0);assert.equal(pc.a.run.finishRequested,true);assert.equal(pc.a.run.finishCheckpoint.answers[t.questions[0].id],'Остаточний текст до перевірки підтвердження');
+ const pending=clone(pc.a.examRequest);assert.equal(pending.action,'finish');assert.deepEqual(pc.disk().examRequest,pending);
+ pc.rpcHook(null);await pc.controller.sync();assert.equal(pc.a.run,null);assert.equal(pc.a.examRequest,undefined);
+ const posts=pc.sent.filter(r=>r.path.endsWith('/finish'));assert.equal(posts.length,2);assert.deepEqual(posts[0].body,posts[1].body);
+ assert.equal(pc.completed[0].review[0].text,'Остаточний текст до перевірки підтвердження');
+ assert.equal(api('GET','/api/my-results',p.token).results.filter(r=>r.testId===t.id).length,1);
+});
+await check('A committed legacy completion with a finishing document remains compatible',async()=>{
+ const pc=exam(person()),t=newExam();await pc.controller.start(t.id);pc.a.run.answers[t.questions[0].id]='Результат попереднього сервера';
+ pc.rpcHook((m,path,b,token)=>{const reply=clone(api(m,path,token,b));if(path.endsWith('/finish'))reply.document.value.status='finishing';return reply;});
+ await pc.controller.finish();assert.equal(pc.a.run,null);assert.equal(pc.a.examRequest,undefined);assert.equal(pc.completed[0].review[0].text,'Результат попереднього сервера');
+});
+await check('Server text normalization does not create a false unacknowledged-answer backup',async()=>{
+ const pc=exam(person()),t=newExam();await pc.controller.start(t.id);pc.a.run.answers[t.questions[0].id]='Без\u0000печний текст';
+ await pc.controller.finish();assert.equal(pc.a.run,null);assert.equal(pc.completed[0].review[0].text,'Безпечний текст');assert.equal(pc.a.examBackups?.length||0,0);
+});
+for(const fault of ['missing-test-id','coherent-other-test'])await check('Discovery rejects a '+fault+' completion without discarding the durable finish',async()=>{
+ const p=person(),pc=exam(p),t=newExam();await pc.controller.start(t.id);pc.a.run.answers[t.questions[0].id]='Відновлення після втраченого ACK';
+ pc.rpcHook((m,path,b,token)=>{api(m,path,token,b);throw Object.assign(Error('Lost completion'),{code:'NETWORK'});});await assert.rejects(()=>pc.controller.finish());const pending=clone(pc.a.examRequest);
+ pc.rpcHook((m,path,b,token)=>{const reply=clone(api(m,path,token,b));if(fault==='missing-test-id'){delete reply.document.value.test.id;delete reply.completion.result.testId;}else{reply.document.value.test.id='other-test';reply.completion.result.testId='other-test';}return reply;});
+ await assert.rejects(()=>pc.controller.discover(),x=>x.code==='BAD_EXAM_STATE');assert.deepEqual(pc.a.examRequest,pending);assert.equal(pc.a.run.finishRequested,true);assert.equal(pc.completed.length,0);
+ pc.rpcHook(null);await pc.controller.discover();assert.equal(pc.a.run,null);assert.equal(pc.completed[0].review[0].text,'Відновлення після втраченого ACK');
+});
 const result=finish({productionRequests:0});
 fs.writeFileSync(new URL('../verification/finish-delivery-reliability.json',import.meta.url),JSON.stringify(result,null,2)+'\n');

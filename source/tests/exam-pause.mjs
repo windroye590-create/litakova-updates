@@ -94,7 +94,7 @@ await check('Repeated pauses accumulate once and the recorded duration excludes 
 await check('An exam that expired before the pause is never revived',async()=>{
  const expired=computer(),short=makeTest(1);await expired.controller.start(short.id);const deadline=expired.a.run.deadline;advance(61000);change('pause');
  assert.equal(read(expired).value.pausedAt,0);assert.equal(read(expired).value.deadline,deadline);
- await expired.controller.finish();assert.equal(expired.completed.at(-1).result.durationSeconds,60);change('resume');
+ await expired.controller.finish();assert.equal(expired.completed.at(-1).result.durationSeconds,60);assert.equal(expired.calls.at(-1).reply.document.value.status,'completed');change('resume');
 });
 await check('A late automatic finish discovers the remote pause instead of prematurely submitting',async()=>{
  const p=computer(),short=makeTest(1);await p.controller.start(short.id);p.a.run.answers[short.questions[1].id]='Останній локальний текст';
@@ -143,6 +143,25 @@ await check('A legacy pre-update attempt is assigned its original group without 
  context.pcStateWrite_(user,'exam-attempt',{value:old,expectedRevision:d.revision,requestId:crypto.randomUUID()});
  await p.controller.discover();assert.equal(p.a.run.deadline,deadline);assert.equal(p.a.run.examGroupId,String(group.id));
  change('pause');await p.controller.discover();assert.ok(p.a.run.pausedAt);advance(5000);change('resume');await p.controller.sync();assert.equal(p.a.run.deadline,deadline+5000);
+});
+await check('An automatic deadline result preserves the final local answers that the server could not accept',async()=>{
+ const p=computer(),t=makeTest(1);await p.controller.start(t.id);p.a.run.answers[t.questions[1].id]='Остання відповідь до повільного надсилання';advance(61000);
+ await p.controller.finish();assert.equal(p.a.run,null);assert.equal(p.completed[0].review.find(q=>q.questionId===t.questions[1].id).text,'');
+ const backup=p.a.examBackups.find(x=>x.reason==='completion-mismatch'&&x.resultId===String(p.completed[0].result.id));
+ assert.equal(backup.answers[t.questions[1].id],'Остання відповідь до повільного надсилання');assert.equal(backup.testId,String(t.id));assert.deepEqual(p.disk.examBackups,p.a.examBackups);
+ const restarted=computer(p.owner,p.disk,p.device);assert.deepEqual(restarted.a.examBackups,p.a.examBackups);
+});
+await check('Failed local preservation after a late completion cannot clear the final checkpoint',async()=>{
+ const p=computer(),t=makeTest(1);await p.controller.start(t.id);p.a.run.answers[t.questions[1].id]='Не стирати після відповіді сервера';advance(61000);
+ p.hook=call=>{if(call.reply.completion)p.failDisk=true;return call.reply;};
+ await assert.rejects(()=>p.controller.finish(),x=>x.localSave===true);assert.equal(p.a.run.finishRequested,true);assert.equal(p.a.examRequest.action,'finish');assert.equal(p.completed.length,0);
+ const request=p.a.examRequest.requestId;p.hook=null;p.failDisk=false;await p.controller.sync();assert.equal(p.a.run,null);assert.equal(p.a.examBackups[0].answers[t.questions[1].id],'Не стирати після відповіді сервера');
+ assert.equal(p.calls.filter(c=>c.path.endsWith('/finish')&&c.body.requestId===request).length,2);assert.equal(p.a.examBackups.length,1);
+});
+await check('A 200-question local copy bounds optional context while preserving every unaccepted answer',async()=>{
+ const p=computer(),t=api('POST','/api/instructor/tests',instructorToken,{title:'Велика резервна копія',mode:'exam',durationMinutes:1,published:true,questions:Array.from({length:200},(_,i)=>({text:'Питання '+i+' '+('Текст питання. '.repeat(60)),answers:[{text:'Варіант '+('Опис. '.repeat(80)),isCorrect:true},{text:'Інший',isCorrect:false}]}))}).test;
+ await p.controller.start(t.id);p.a.run.answers=Object.fromEntries(p.a.run.test.questions.map(q=>[q.id,q.answers[0].id]));const answers=copy(p.a.run.answers);advance(61000);await p.controller.finish();
+ const backup=p.a.examBackups[0];assert.deepEqual(backup.answers,answers);assert.equal(backup.questions.length,200);assert.ok(JSON.stringify(backup.questions).length<90000);assert.equal(backup.questionContextTruncated,true);assert.equal(backup.questions.some(q=>Object.hasOwn(q,'isCorrect')||q.answers.some(a=>Object.hasOwn(a,'isCorrect'))),false);
 });
 const report={status:'passed',passed:checks.length,checks,backend:'actual Code.gs with isolated synthetic Sheets',controller:'actual exam-session.js',productionRequests:0};
 fs.mkdirSync(new URL('../verification/',import.meta.url),{recursive:true});fs.writeFileSync(new URL('../verification/exam-pause.json',import.meta.url),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report));

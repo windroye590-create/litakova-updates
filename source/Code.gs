@@ -16,8 +16,8 @@ const PUBLIC_SYNC_RETRY = 'LK_PUBLIC_SYNC_RETRY_V1';
 const PUBLIC_SYNC_DELAY_MS = 30000;
 const REVIEW_LEASE_MS = 120000;
 const REVIEW_LEASE_PREFIX = 'LK_REVIEW_SESSION_V1_';
-const LATEST_APP_VERSION_CODE = 187;
-const LATEST_APP_VERSION_NAME = '1.2.63';
+const LATEST_APP_VERSION_CODE = 188;
+const LATEST_APP_VERSION_NAME = '1.2.64';
 const APP_DOWNLOAD_URL_PROPERTY = 'PC_DOWNLOAD_URL';
 const ROLE_INSTRUCTOR = 'instructor';
 const ROLE_CADET = 'cadet';
@@ -145,7 +145,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-b6605d69a8bfd190',
+    serverBuild: 'pc-api26-0686b9f2fada556c',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
@@ -4793,7 +4793,7 @@ function examCheckpoint_(attempt,checkpoint) {
 function examFinalize_(user,doc) {
   var v=doc.value;
   if(v.pausedAt){var pausedReply=examReply_(user,doc);pausedReply.document.checkpointAccepted=false;return pausedReply;}
-  if(v.status==='active'){v.status='finishing';v.finishedAt=Math.min(Date.now(),v.deadline);doc=examWrite_(user,doc,v);}
+  if(v.status==='active'){v.status='finishing';v.finishedAt=Math.min(Date.now(),v.deadline);doc=examWrite_(user,doc,v);v=doc.value;}
   var body={writtenProtocol:1,choiceProtocol:2,testId:v.test.id,submissionId:v.submissionId,retakeEpoch:v.retakeEpoch,durationSeconds:Math.max(1,Math.ceil((v.finishedAt-v.startedAt-(v.pausedDurationMs||0))/1000)),examExitCount:v.exitCount||0,answers:v.test.questions.map(function(q){return isWritten_(q)?{questionId:q.id,text:v.answers[String(q.id)]||''}:Array.isArray(v.answers[String(q.id)])?{questionId:q.id,answerIds:v.answers[String(q.id)]}:{questionId:q.id,answerId:v.answers[String(q.id)]||'0'};})};
   beginWorkspaceChange_(['results']);
   var completion=submitResult_(user,body,v.sourceTest);

@@ -1,7 +1,18 @@
-import {nextDeliveryRetry,examRetryDelay} from './core.js';
+import {nextDeliveryRetry,examRetryDelay,validateResult,isWritten,choiceIds} from './core.js';
 const copy=x=>JSON.parse(JSON.stringify(x));
 const checkpoint=r=>({answers:copy(r.answers||{}),index:r.index||0,exitCount:r.exitCount||0});
 const encode=x=>JSON.stringify(x);
+const sameAnswer=(q,a,b)=>isWritten(q)?String(a??'').replace(/\u0000/g,'')===String(b??'').replace(/\u0000/g,''):encode(choiceIds(q,a))===encode(choiceIds(q,b));
+const sameAnswers=(test,a,b)=>test.questions.every(q=>sameAnswer(q,a?.[q.id],b?.[q.id]));
+function backupContext(test,local,accepted){
+ let budget=60000,limited=false;
+ const text=(value,max)=>{const raw=String(value??''),n=Math.min(budget,max,raw.length);budget-=n;if(n<raw.length)limited=true;return raw.slice(0,n)+(n<raw.length?'…':'');};
+ const questions=test.questions.filter(q=>!sameAnswer(q,local?.[q.id],accepted?.[q.id])).map(q=>{
+  const selected=isWritten(q)?[]:[...new Set([...choiceIds(q,local?.[q.id]),...choiceIds(q,accepted?.[q.id])])];
+  return {id:String(q.id),text:text(q.text,1000),type:q.type,answers:(q.answers||[]).filter(a=>selected.includes(String(a.id))).map(a=>({id:String(a.id),text:text(a.text,300)}))};
+ });
+ return {questions,questionContextTruncated:limited};
+}
 export function createExamSession({session,account,deviceId,rpc,persist,now,changed=()=>{},completed=async()=>{},uuid=()=>crypto.randomUUID(),random=Math.random,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
  let flight=Promise.resolve(),busy=false,error='',anchor=null,readyToken='',generation=0;
  let backgroundFlight=null,nextSyncAt=0,failures=0,retryState=null;
@@ -27,12 +38,20 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  function validate(reply,s){
   const d=reply?.document,v=d?.value;
   if(reply?.examProtocol==null)throw Object.assign(Error('Сервер не повернув дані іспиту. Спробуйте ще раз; збережені відповіді залишаються на ПК.'),{code:'BAD_EXAM_RESPONSE'});
+  const testId=v?.test?.id;
+  if(v&&(!['string','number'].includes(typeof testId)||!String(testId)||String(testId)==='0'))throw Object.assign(Error('Сервер не підтвердив тест цієї спроби.'),{code:'BAD_EXAM_STATE'});
   if(reply?.examProtocol!==1||String(reply.userId)!==String(s.user.id)||!Number.isFinite(reply.serverNow)||!Number.isSafeInteger(d?.revision)||d.revision<0||v&&(!v.test||v.test.mode!=='exam'||!Array.isArray(v.test.questions)||!v.test.questions.length||!v.submissionId||!Number.isSafeInteger(v.fence)||!Number.isFinite(v.startedAt)||!Number.isFinite(v.deadline)||v.deadline<=v.startedAt||!['active','finishing','completed'].includes(v.status)))throw Object.assign(Error('Некоректна відповідь сервера іспиту.'),{code:'BAD_EXAM_STATE'});
   if(reply.examPauseProtocol!=null&&(reply.examPauseProtocol!==1||v&&v.status!=='completed'&&(
    !Number.isSafeInteger(v.baseDeadline)||v.baseDeadline<=v.startedAt||!Number.isSafeInteger(v.pausedDurationMs)||v.pausedDurationMs<0
    ||v.deadline!==v.baseDeadline+v.pausedDurationMs||!Number.isSafeInteger(v.pauseRevision)||v.pauseRevision<0
    ||!Number.isSafeInteger(v.pausedAt)||v.pausedAt<0||v.pausedAt&&(v.pausedAt<v.startedAt||v.pausedAt>=v.deadline||!v.pauseId)
   )))throw Object.assign(Error('Сервер не підтвердив стан паузи іспиту.'),{code:'BAD_EXAM_STATE'});
+  if(reply.completion){
+   // Older servers leave the document at finishing after an automatic timeout,
+   // even though the authoritative result is already committed.
+   if(!v||!['finishing','completed'].includes(v.status)||!v.answers||typeof v.answers!=='object'||Array.isArray(v.answers))throw Object.assign(Error('Сервер не підтвердив завершення цієї спроби.'),{code:'BAD_EXAM_STATE'});
+   validateResult(reply.completion.result,s.user.id,v.test.id);
+  }
   return reply;
  }
  function compactView(path,body,s){
@@ -77,12 +96,26 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  async function accept(reply,s,a,replace=false){
   validate(reply,s);if(!current(s))return false;
   const v=reply.document.value,old=a.run;
+  if(v&&old?.submissionId===v.submissionId&&String(old.test.id)!==String(v.test.id))throw Object.assign(Error('Сервер повернув інший тест для цієї спроби.'),{code:'BAD_EXAM_STATE'});
   readyToken=s.token;
   // The runner already owns the complete attempt. This obsolete second copy
   // was never read and doubled the initial private question-object writes.
   delete a.examAvailable;
   if(reply.completion){
-   if(old?.submissionId===v?.submissionId||!old){a.run=null;delete a.examRequest;await completed(reply.completion,s,a);}
+   if(old?.submissionId===v?.submissionId||!old){
+    if(old){
+     const final=old.finishCheckpoint||checkpoint(old);
+     if((old.finishCheckpoint||encode(checkpoint(old))!==old.acknowledged)&&!sameAnswers(old.test,final.answers,v.answers)){
+      const resultId=String(reply.completion.result.id);
+      a.examBackups=[{reason:'completion-mismatch',resultId,testId:String(old.test.id),submissionId:old.submissionId,...copy(final),acceptedAnswers:copy(v.answers),...backupContext(old.test,final.answers,v.answers)},
+       ...(a.examBackups||[]).filter(b=>b.reason!=='completion-mismatch'||b.resultId!==resultId||b.submissionId!==old.submissionId)].slice(0,5);
+      // The authoritative result cannot prove acceptance of newer local edits.
+      // Persist their separate copy before clearing the durable finish request.
+      await persistLocal();if(!current(s))return false;
+     }
+    }
+    a.run=null;delete a.examRequest;await completed(reply.completion,s,a);
+   }
    anchor=null;await persistLocal();return true;
   }
   if(!v){
@@ -128,7 +161,13 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   for(let attempt=0;;attempt++){
    if(!current(s))throw Object.assign(Error('Обліковий запис змінено.'),{code:'SESSION_CHANGED'});
    const sent=now(),raw=await rpc(path==='/api/exam-session'?'GET':'POST',path,{...(compact&&!full?compact:body),examPauseProtocol:1},s.token);
-   try{const reply=validate(expandReply(raw,compact&&!full?view:null,path,body),s);requestTimes.set(reply,sent);return reply;}
+   try{
+    const reply=validate(expandReply(raw,compact&&!full?view:null,path,body),s);
+    if(reply.completion&&(body.submissionId&&reply.document.value.submissionId!==body.submissionId
+      ||body.testId&&String(reply.document.value.test.id)!==String(body.testId)))
+     throw Object.assign(Error('Підтвердження сервера належить іншій спробі.'),{code:'BAD_EXAM_STATE'});
+    requestTimes.set(reply,sent);return reply;
+   }
    catch(x){
     // Retry this same stable request once without the optional short response.
     if(x.code==='BAD_EXAM_COMPACT'){if(!full){full=true;continue;}x.code='BAD_EXAM_STATE';throw x;}
@@ -198,7 +237,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   else if(localSaved!==localSaves)await persistLocal();
   const reply=await request('/api/exam-session/'+pending.action,{...pending,testId:String(r.test.id)},s);
   if(!current(s))return false;
-  if(reply.completion){delete a.examRequest;return accept(reply,s,a);}
+  if(reply.completion)return accept(reply,s,a);
   if(account().run!==r)return false;
   if(reply.document.checkpointAccepted===false){
    delete a.examRequest;await accept(reply,s,a);
