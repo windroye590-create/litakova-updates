@@ -129,6 +129,10 @@ try{
  await check('Profile keeps update checking, identity and compact version metadata without duplicate download or queue controls',async()=>{
   await click('check-update');await until(()=>calls.some(c=>c.path==='/updates/check'));await page.locator('#update-message').filter({hasText:'Установлено актуальну версію'}).waitFor();assert.equal(await page.locator('.settings-grid [data-action=download-all],.settings-grid [data-action=sync]').count(),0);assert.equal(await page.getByRole('heading',{name:'Про застосунок',exact:true}).count(),0);assert.ok((await page.locator('.profile-meta').innerText()).includes(buildVersion.version));assert.equal(account().pending.length,0);
  });
+ await check('Profile diagnostics download includes delivery status without the signed-in identity or credentials',async()=>{
+  const waiting=page.waitForEvent('download');await click('diagnostics',page.locator('.settings-grid'));const event=await waiting,file=new URL('cadet-menu-diagnostics.json',output);await event.saveAs(file.pathname);
+  const raw=fs.readFileSync(file,'utf8'),report=JSON.parse(raw);assert.equal(report.session.role,'cadet');assert.equal(report.delivery.pendingResults,0);for(const secret of [person.token,person.user.username,person.user.fullName,password])assert.ok(!raw.includes(secret));
+ });
  await check('Start confirmation can be cancelled by its button and Escape without creating an attempt',async()=>{
   const card=await findTest(training);await click('start',card);await page.locator('#modal[open]').waitFor();await click('cancel-modal',page.locator('#modal'));assert.equal(account().run,null);
   await click('start',card);await page.locator('#modal[open]').waitFor();await page.keyboard.press('Escape');assert.equal(await page.locator('#modal[open]').count(),0);assert.equal(account().run,null);

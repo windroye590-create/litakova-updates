@@ -1,0 +1,83 @@
+{
+  "version": "1.2.60",
+  "versionCode": 184,
+  "commission": "litakova-google",
+  "newBackgroundServerRequests": 0,
+  "serverLogicUnchanged": true,
+  "tests": {
+    "wordModel": {
+      "status": "passed",
+      "passed": 11,
+      "checks": [
+        "Twenty exam scores produce 16 pass, 4 fail, 80% success and 40.45/50 (80.9%) mean",
+        "Four retakes have their own 2/2 count, 50% success and 34.5/50 (69%) mean",
+        "Pending reviews and missing results never become failed or absent",
+        "An entirely ungraded or empty-result roster has no invented average or success",
+        "Latest result for the selected exact test wins, including historical group members",
+        "Weighted and written-only scores use stored points; unequal maxima have only a percentage average",
+        "Mismatched percentages, pass threshold, ownership and malformed dates stop an incorrect official export",
+        "Untrusted names and headings remain escaped Word text with no external links or embedded macros",
+        "Five hundred rows are bounded, deterministic and generated locally without mutating the snapshot",
+        "An independent Word reader verifies actual DOCX tables, summary text, layout and repeated headings",
+        "Manual diagnostics explicitly omit credentials, identities, questions, answers and raw errors"
+      ],
+      "productionRequests": 0,
+      "independentWordReader": true
+    },
+    "wordBrowser": {
+      "status": "passed",
+      "passed": 9,
+      "checks": [
+        "A teacher can open the lazy Word form without any report request",
+        "One explicit save makes one filtered read and downloads a real editable DOCX",
+        "Retake mode explicitly selects saved-result participants without including missing cadets",
+        "A failed read keeps the form and can be retried without losing selected fields",
+        "Inconsistent grades stop export rather than generating a false statement",
+        "Duplicate submit has one flight; cancelling discards its delayed reply and keeps a new dialog open",
+        "Word controls fit a narrow window in the actual dark-theme application",
+        "Cadets never load Word export code, see Word controls or request instructor report data",
+        "Manual diagnostics use no server request and contain no cadet credentials or identity"
+      ],
+      "actualAppAndServer": true,
+      "productionRequests": 0,
+      "wordOpenRequests": 0,
+      "wordSaveRequests": 1,
+      "diagnosticRequests": 0,
+      "cadetWordModules": 0,
+      "pageErrors": []
+    },
+    "loadIsolation": {
+      "version": "1.2.60",
+      "serverSemanticHashUnchanged": true,
+      "cadetCriticalFunctionsUnchanged": [
+        "runner",
+        "rpc",
+        "refresh",
+        "updateData"
+      ],
+      "cadetBackgroundModulesUnchanged": true,
+      "newPollingTimers": 0,
+      "formOpenServerRequests": 0,
+      "wordSaveServerRequests": 1,
+      "diagnosticServerRequests": 0,
+      "automaticInstallBlockedDuringActiveTest": true,
+      "documentRendering": {
+        "independentWordParser": true,
+        "libreofficePDF": true,
+        "roster20TablePages": 1,
+        "roster20TotalPages": 2,
+        "retake4TotalPages": 1
+      }
+    }
+  },
+  "verification": {
+    "allModelTests": "npm test passed",
+    "releaseTools": "python3 -m unittest discover -s release-tools/tests passed",
+    "cadetMenuChecks": 30,
+    "pauseBrowserChecks": 7,
+    "answerLayout": "four choices at 100,125,150 percent and narrow windows passed",
+    "wordRendering": "LibreOffice PDF export and independent python-docx parser passed",
+    "packedAssets": 30,
+    "cadetCriticalPath": "existing start-finish performance UI passed"
+  }
+}

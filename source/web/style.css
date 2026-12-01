@@ -383,3 +383,5 @@ body.dark .choice-review.incorrect{border-color:#f87171;background:#450a0a}
 
 .profile-meta{grid-column:1/-1;margin-top:0;padding:0 4px}
 .catalog-note{font-size:12px;line-height:1.6;margin:0 0 18px}
+
+.word-report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.word-report-form details{margin:12px 0}.word-report-form summary{cursor:pointer;padding:10px 0}.word-report-form .field{min-width:0}@media(max-width:640px){.word-report-grid{grid-template-columns:1fr}}
