@@ -570,8 +570,8 @@ async function openWordStatement(){
  const current=()=>S.session?.token===session.token&&instructor()&&account()===a;
  try{
   const module=await import('./word-statement-ui.js');if(!current()||modal.open)return;
-  module.openWordStatement({session,groups:S.groups,tests:a.tests,results:a.results,filters:{...sharedFilters()},settings:a.wordStatementSettings,
-   current,rpc,dialog,modal,download,toast,saveSettings:async prefs=>{if(!current())return;a.wordStatementSettings=prefs;await diskWriter.save();}});
+  module.openWordStatement({session,groups:S.groups,tests:a.tests,results:a.results,filters:{...sharedFilters()},settings:a.wordStatementSettings,template:a.wordStatementTemplate,
+   current,rpc,dialog,modal,download,toast,saveSettings:async prefs=>{if(!current())return;a.wordStatementSettings=prefs;await diskWriter.save();},saveTemplate:async value=>{if(!current())return;const previous=a.wordStatementTemplate;a.wordStatementTemplate=value;try{await diskWriter.save();}catch(error){if(current())a.wordStatementTemplate=previous;throw error;}}});
  }finally{openWordStatement.opening=false;}
 }
 async function exportDiagnostics(){

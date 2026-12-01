@@ -15,6 +15,9 @@ const test=regressionTest('Умовний тест Word',4);api('POST','/api/res
 let state={version:1,theme:'light',session:{token:instructorToken,user:teacher},groups:[],accounts:{}},journal={},failure=false,corrupt=false,gate=null;
 const checks=[],errors=[],calls=[],assets=[];
 fs.mkdirSync(path.join(root,'verification'),{recursive:true});
+const customFixture=path.join(root,'verification/word-custom-fixture.docx'),wrongFixture=path.join(root,'verification/word-wrong-fixture.docx');
+execFileSync('python3',[path.join(root,'tests/word_template_fixture.py'),customFixture]);
+execFileSync('python3',[path.join(root,'tests/word_template_fixture.py'),wrongFixture,'50']);
 const server=http.createServer(async(req,res)=>{
  if(handleHostWindow(req,res))return;
  try{
@@ -71,13 +74,41 @@ try{
   await click('word-statement');await selected();let release;gate={promise:new Promise(resolve=>release=resolve)};const before=reports().length;let downloads=0;const onDownload=()=>downloads++;page.on('download',onDownload);
   await page.locator('#dialog-form').evaluate(form=>{form.requestSubmit();form.requestSubmit();});await waitFor(()=>reports().length===before+1);await click('cancel-modal');await click('word-statement');await selected();release();gate=null;await delay(300);assert.equal(downloads,0);assert.equal(reports().length,before+1);assert.equal(await page.locator('#modal').evaluate(e=>e.open),true);page.off('download',onDownload);await click('cancel-modal');
  });
+ await check('Selecting a personal template stores it only on the teacher PC without any report or cloud upload',async()=>{
+  await click('word-statement');await selected();const before=reports().length;await page.locator('#word-template-file').setInputFiles(customFixture);await page.locator('#word-template-status').filter({hasText:'word-custom-fixture.docx'}).waitFor();
+  assert.equal(reports().length,before);const stored=state.accounts[teacher.id].wordStatementTemplate;assert.equal(stored.protocol,1);assert.equal(await page.locator('#word-use-template').isChecked(),true);assert.ok(!JSON.stringify(calls).includes(stored.base64));await click('cancel-modal');
+ });
+ await check('The personal template survives restart and one read fills the original table and four final summary lines',async()=>{
+  await page.reload();await page.locator('.layout').waitFor();await nav('results');await page.locator('.topbar [data-action=refresh]:not([disabled])').waitFor();await click('word-statement');await selected();assert.equal(await page.locator('#word-use-template').isChecked(),true);await page.locator('[name=documentNo]').fill('7');
+  const before=reports().length,waiting=page.waitForEvent('download');await page.locator('#dialog-form button.primary').click();await download(waiting,'word-ui-custom.docx');await page.locator('#modal').waitFor({state:'hidden'});assert.equal(reports().length,before+1);
+  execFileSync('python3',['-c',"import sys;from zipfile import ZipFile;from docx import Document;a,b=map(ZipFile,sys.argv[1:]);assert a.namelist()==b.namelist();assert [n for n in a.namelist() if a.read(n)!=b.read(n)]==['word/document.xml'];d=Document(sys.argv[2]);assert len(d.tables[0].rows)==3;t='\\n'.join(p.text for p in d.paragraphs);assert 'Незмінна титульна сторінка та правила шаблону.' in t;assert 'Умовний підпис голови комісії — зберегти без змін.' in t;assert 'ЕКЗАМЕНАЦІЙНА ВІДОМІСТЬ № 7' in t;assert 'За списком — 2; складали іспит — 1; відсутні — 0.' in t;assert 'Без підтвердженого результату — 1' in t;assert 'Середній результат — 4 із 4 (100 %).' in t;assert 'Найвищий результат — 4/4 (100 %)' in t;assert 'Умовний курсант Word' in d.tables[0].cell(2,3).text or 'Умовний курсант Word' in d.tables[0].cell(1,3).text",customFixture,path.join(root,'verification/word-ui-custom.docx')]);
+ });
+ await check('A template for a different question count is rejected locally before any report request',async()=>{
+  await click('word-statement');await selected();await page.locator('#word-template-file').setInputFiles(wrongFixture);await page.locator('#word-template-status').filter({hasText:'word-wrong-fixture.docx'}).waitFor();const before=reports().length;
+  await page.locator('#dialog-form button.primary').click();await page.getByText('У шаблоні зазначено 50 питань, а в обраному тесті — 4.',{exact:false}).waitFor();assert.equal(reports().length,before);await page.locator('#word-template-file').setInputFiles(customFixture);await page.locator('#word-template-status').filter({hasText:'word-custom-fixture.docx'}).waitFor();await click('cancel-modal');
+ });
+ await check('Only instructor-confirmed absence is entered, while zero, pending and mixed scores remain distinct',async()=>{
+  await click('word-statement');await selected();await page.locator('details summary').click();await page.locator('[name=absentCount]').fill('1');const waiting=page.waitForEvent('download');await page.locator('#dialog-form button.primary').click();await download(waiting,'word-ui-custom-absence.docx');await page.locator('#modal').waitFor({state:'hidden'});
+  execFileSync('python3',['-c',"import sys;from docx import Document;t='\\n'.join(p.text for p in Document(sys.argv[1]).paragraphs);assert 'За списком — 2; складали іспит — 1; відсутні — 1.' in t;assert 'Без підтвердженого результату — 1' not in t",path.join(root,'verification/word-ui-custom-absence.docx')]);
+  await click('word-statement');await page.locator('#word-forget-template').click();await page.locator('#word-template-status').filter({hasText:'Шаблон не обрано'}).waitFor();assert.equal(state.accounts[teacher.id].wordStatementTemplate,null);await click('cancel-modal');
+ });
+ await check('Template XML validation rejects external resources, unsafe entities and damaged tables without a cloud request',async()=>{
+  const stored=fs.readFileSync(customFixture).toString('base64'),before=reports().length;
+  const result=await page.evaluate(async base64=>{
+   const {readWordTemplate,zipWordTemplate}=await import('/word-template.js'),bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0)),template=await readWordTemplate(bytes),errors=[];
+   for(const [name,change] of [['external',parts=>[...parts,{name:'word/_rels/external.xml.rels',data:'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="bad" Type="link" Target="https://invalid.example/private" TargetMode="External"/></Relationships>'}]],['entity',parts=>parts.map(p=>p.name==='word/document.xml'?{...p,data:'<!DOCTYPE x [<!ENTITY bomb "secret">]><x>&bomb;</x>'}:p)],['table',parts=>parts.map(p=>p.name==='word/document.xml'?{...p,data:new TextDecoder().decode(p.data).replace('ПІБ курсанта','Змінена колонка')}:p)]]){
+    try{await readWordTemplate(zipWordTemplate(change(template.parts)));errors.push(name+':accepted');}catch{errors.push(name+':rejected');}
+   }
+   return errors;
+  },stored);assert.deepEqual(result,['external:rejected','entity:rejected','table:rejected']);assert.equal(reports().length,before);
+ });
  await check('Word controls fit a narrow window in the actual dark-theme application',async()=>{
   await nav('more');await click('theme');await page.setViewportSize({width:460,height:800});await nav('results');await click('word-statement');await selected();await page.locator('details summary').click();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);assert.equal(await page.locator('#modal').evaluate(e=>e.scrollWidth>e.clientWidth),false);await page.screenshot({path:path.join(root,'verification/word-report-narrow.png'),fullPage:true});await click('cancel-modal');
  });
  await page.close();state={version:1,theme:'light',session:{token:second.token,user:second.user},groups:[],accounts:{}};journal={};const assetStart=assets.length;
  page=await browser.newPage({viewport:{width:1280,height:800},locale:'uk-UA'});page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+server.address().port+'/?key=word-ui-host-secret');await page.locator('.layout').waitFor();await nav('results');
  await check('Cadets never load Word export code, see Word controls or request instructor report data',async()=>{
-  assert.equal(await page.locator('[data-action=word-statement]').count(),0);assert.equal(assets.slice(assetStart).some(p=>p.includes('word-statement')||p.includes('diagnostics')),false);assert.equal(calls.filter(p=>p.token===second.token&&p.path==='/api/instructor/reports/results').length,0);
+  assert.equal(await page.locator('[data-action=word-statement]').count(),0);assert.equal(assets.slice(assetStart).some(p=>p.includes('word-statement')||p.includes('word-template')||p.includes('diagnostics')),false);assert.equal(calls.filter(p=>p.token===second.token&&p.path==='/api/instructor/reports/results').length,0);
  });
  await check('Manual diagnostics use no server request and contain no cadet credentials or identity',async()=>{
   await nav('more');await page.locator('.topbar [data-action=refresh]:not([disabled])').waitFor();await page.waitForLoadState('networkidle');const before=calls.length,waiting=page.waitForEvent('download');await click('diagnostics');await download(waiting,'word-ui-diagnostics.json');assert.equal(calls.length,before);
