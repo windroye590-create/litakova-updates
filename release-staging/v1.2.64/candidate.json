@@ -1,0 +1,9 @@
+{
+  "version": "1.2.64",
+  "code": 188,
+  "sourceZipSHA256": "7b0341c89771e1af91fe6ca53418046da9a9f84f06506c936e3f76227b6936ca",
+  "exeSHA256": "6b3fc4cd629cdcdfbbc64e93860e67e71cce3d88c3bd38e1c59bd52f394c9937",
+  "serverWillChange": true,
+  "targetServerBuild": "pc-api26-0686b9f2fada556c",
+  "initialCommit": "bd8fe6ae21ee0ef291c73f66a9afcd5dd0641c75"
+}
