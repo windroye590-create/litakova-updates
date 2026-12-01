@@ -33,7 +33,9 @@ const manual=source.getMaxColumns()+1;source.insertColumnsAfter(manual-1,2);sour
 source.insertColumnsAfter(source.getMaxColumns(),31-source.getMaxColumns());
 const collision=book.insertSheet('Результати за тестами');collision.getRange(1,1).setValue('Аркуш інструктора');
 check('Verified deployment creates at most two projections per maintenance step',()=>{
- p.setProperty('LK_TEST_RESULT_SHEETS_ARMED_V1','1');const n=book.getSheets().length;context.maintainTestResultSheets_(2);assert.ok(book.getSheets().length<=n+3);assert.equal(context.testResultSheetsReady_(),false);
+ const scriptLock=context.LockService.getScriptLock(),acquire=scriptLock.tryLock,release=scriptLock.releaseLock,format=context.formatPublicResults_;let held=false,formatted=0;
+ scriptLock.tryLock=function(ms){assert.equal(held,false,'The initializer must release its lock before the identity backfill reacquires it');const result=acquire.call(this,ms);held=result;return result;};scriptLock.releaseLock=function(){held=false;return release.call(this);};context.formatPublicResults_=s=>{if(s!==source){assert.equal(held,false,'Tab formatting must run outside the initializer write lock');formatted++;}return format(s);};
+ const n=book.getSheets().length;try{api('GET','/api/groups','',{initializeReports:true});assert.ok(formatted>0,'The actual deployment initializer must create test projections');assert.ok(book.getSheets().length<=n+3);assert.equal(context.testResultSheetsReady_(),false);}finally{scriptLock.tryLock=acquire;scriptLock.releaseLock=release;context.formatPublicResults_=format;}
 });
 check('Existing results are backfilled by result ID without rewriting the private database or manual columns',()=>{
  finish();assert.equal(JSON.stringify(context.sheet_('results').rows),before);assert.equal(source.getRange(2,manual).getValue(),'=SUM(2,3)');assert.equal(source.getRange(2,manual+1).getValue(),'Зберегти');

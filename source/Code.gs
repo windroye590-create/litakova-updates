@@ -145,7 +145,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-0a82476a36e1137e',
+    serverBuild: 'pc-api26-b6605d69a8bfd190',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
@@ -298,10 +298,11 @@ function doPost(e) {
         console.warn('Стан синхронізації таблиці: '+String(syncError.message||syncError));
       }
     }
-    if(lock&&deferPublicSync_){
+    var reportsInitializer=request.method==='GET'&&request.path==='/api/groups'&&request.body&&request.body.initializeReports===true;
+    if(lock&&(deferPublicSync_||reportsInitializer)){
       // Durable attempt writes and revision cursors finish while protected.
       // Large read-only response construction must not hold up another PC.
-      if(workspaceMutation_&&!requestWriteFlushed_)flushRequestWrites_();
+      if(reportsInitializer||workspaceMutation_&&!requestWriteFlushed_)flushRequestWrites_();
       finishRequestWrite_();
       var committedLock=lock;lock=null;
       try{committedLock.releaseLock();}catch(ignored){}
@@ -310,7 +311,7 @@ function doPost(e) {
     // reads or the verified deployment initializer. Cadets never build tabs,
     // and formatting never holds the lock used by exam start/finish writes.
     if(!lock&&!deferPublicSync_&&((publicSyncActor_&&publicSyncActor_.role===ROLE_INSTRUCTOR)
-        ||request.method==='GET'&&request.path==='/api/groups'&&request.body&&request.body.initializeReports===true)){
+        ||reportsInitializer)){
       try{maintainTestResultSheets_(2);}catch(reportError){console.warn('Аркуші тестів буде доповнено: '+String(reportError.message||reportError));}
     }
     responsePresentations_.forEach(function(build){build();});responsePresentations_=[];
