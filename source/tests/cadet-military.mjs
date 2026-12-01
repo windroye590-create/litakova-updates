@@ -57,6 +57,7 @@ check('An unrelated damaged metadata row cannot block another cadet card',()=>{
 });
 check('Group transfer preserves unit and rank without touching credentials, results or session validity',()=>{
  const target=api('POST','/api/instructor/groups',instructorToken,{name:'Умовна наступна група реквізитів'}).group;api('POST','/api/instructor/users/'+a.user.id+'/group',instructorToken,{groupId:target.id,expectedGroupName:group.name});const card=api('GET',url(a.user.id),instructorToken,{includeMaterials:false});assert.equal(card.cadet.militaryUnit,'А0000');assert.equal(card.cadet.militaryRank,'сержант');assert.equal(card.cadet.groupName,target.name);assert.ok(card.results.some(r=>r.testId===test.id));assert.equal(api('GET','/api/workspace',a.token).user.role,'cadet');
+ const report=api('GET','/api/instructor/reports/results',instructorToken,{groupId:group.id,testId:test.id,query:''}),teacher=api('GET','/api/workspace',instructorToken).user;const statement=buildWordStatement(report,{instructor:teacher,groupId:group.id,testId:test.id,scope:'roster',kind:'exam',date:'2026-12-01'}),historical=statement.rows.find(r=>r.userId===String(a.user.id));assert.equal(historical.historical,true);assert.equal(historical.unit,'А0000');assert.equal(historical.rank,'сержант');
 });
 await (async()=>{
  const name='Updating military details during an active exam preserves its deadline, answers and valid session';

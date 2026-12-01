@@ -67,7 +67,7 @@
       "metadataBulkReadsPerWordExport": 1,
       "profileStorageCreatedOnlyOnExplicitInstructorSave": true,
       "existingUsersAndResultsSchemasUnchanged": true,
-      "serverBuild": "pc-api26-cb9a38b19952e828"
+      "serverBuild": "pc-api26-220c7e526a69425b"
     }
   },
   "verification": {
@@ -86,5 +86,6 @@
     "packagedStartup": "passed",
     "releaseTools": "passed",
     "newBackgroundRequests": 0
-  }
+  },
+  "historicalGroupWordMilitaryFieldsVerified": true
 }

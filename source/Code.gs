@@ -141,7 +141,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-cb9a38b19952e828',
+    serverBuild: 'pc-api26-220c7e526a69425b',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
@@ -3723,9 +3723,9 @@ function cadetMilitaryPublic_(cadet,record) {
   out.militaryRevision=value.revision||0;out.militaryUpdatedAt=value.updatedAt||'';
   return out;
 }
-function attachCadetMilitary_(cadets) {
-  var map=cadetMilitaryIndex_(cadets.map(function(cadet){return String(cadet.id);}));
-  return cadets.map(function(cadet){return cadetMilitaryPublic_(cadet,map[String(cadet.id)]);});
+function attachCadetMilitary_(cadets,results) {
+  var ids=cadets.map(function(cadet){return String(cadet.id);}).concat(results.map(function(result){return String(result.userId);})),map=cadetMilitaryIndex_(ids);
+  return {cadets:cadets.map(function(cadet){return cadetMilitaryPublic_(cadet,map[String(cadet.id)]);}),results:results.map(function(result){var value=map[String(result.userId)]||{};return Object.assign({},result,{militaryUnit:value.militaryUnit||'',militaryRank:value.militaryRank||''});})};
 }
 function updateCadetMilitary_(actor,id,body) {
   requireRole_(actor,ROLE_INSTRUCTOR);
@@ -4769,7 +4769,7 @@ function instructorReportData_(actor,body,options) {
     cadets=cadets.filter(function(u){return namedTests.length||present[String(u.id)]||normalize_([u.fullName,u.username,u.groupName].join(' ')).indexOf(query)>=0;});
     scope.push('Пошук: '+cleanText_(body.query,180));
   }
-  cadets=attachCadetMilitary_(cadets);
+  var military=attachCadetMilitary_(cadets,results);cadets=military.cadets;results=military.results;
   if(JSON.stringify(workspaceRevisions_(actor,true))!==revision)fail_('Результати зараз змінюються. Повторіть експорт.','STATE_BUSY');
   return {reportProtocol:1,userId:String(actor.id),generatedAt:options.generatedAt||new Date().toISOString(),scope:options.name||scope.join(' · ')||'Усі групи та тести',results:results,cadets:cadets,tests:tests,groups:groups};
 }

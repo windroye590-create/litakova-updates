@@ -41,7 +41,7 @@ export function buildWordStatement(data,options){
   if(!id(r.userId)||!id(r.id))fail('Не вдалося визначити завершену роботу.');
   const validated=resultRow(r),previous=latest.get(id(r.userId));
   if(!previous||Date.parse(previous.completedAt)<Date.parse(r.completedAt)||Date.parse(previous.completedAt)===Date.parse(r.completedAt)&&previous.resultId.localeCompare(id(r.id))<0)latest.set(id(r.userId),validated);
-  if(!roster.has(id(r.userId)))roster.set(id(r.userId),{userId:id(r.userId),name:text(r.userName,180),unit:'',rank:'',historical:true});
+  if(!roster.has(id(r.userId)))roster.set(id(r.userId),{userId:id(r.userId),name:text(r.userName,180),unit:text(r.militaryUnit,30),rank:text(r.militaryRank,40),historical:true});
  }
  const rows=[...roster.values()].filter(u=>options.scope==='roster'||latest.has(u.userId)).sort((a,b)=>a.name.localeCompare(b.name,'uk')||a.userId.localeCompare(b.userId)).map((u,i)=>({...u,no:i+1,result:latest.get(u.userId)||null}));
  if(!rows.length)fail(options.scope==='results'?'Немає збережених результатів обраного тесту.':'У відомості немає курсантів.');
