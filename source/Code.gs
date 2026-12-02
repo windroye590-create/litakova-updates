@@ -35,10 +35,6 @@ const DASHBOARD_RESULT_LIMIT = 500;
 const PUBLIC_RESULTS_TITLE = 'Літакова Комісія — Результати курсантів';
 const PUBLIC_RESULTS_SHEET = 'Результати курсантів';
 const PUBLIC_RESULTS_PROPERTY = 'PUBLIC_RESULTS_SPREADSHEET_ID';
-const TEST_RESULTS_INDEX = 'Результати за тестами';
-const TEST_RESULTS_TAB_PREFIX = 'LK_TEST_RESULT_TAB_V1_';
-const TEST_RESULTS_ARMED = 'LK_TEST_RESULT_SHEETS_ARMED_V1';
-const TEST_RESULTS_DONE = 'LK_TEST_RESULT_SHEETS_DONE_V1';
 
 const SHEETS = Object.freeze({
   users: '_Користувачі',
@@ -180,8 +176,6 @@ function doGet() {
     cadetMilitaryProfile: true,
     formattedReports: true,
     formattedResultsReady: publicReportLayoutReady_(),
-    perTestResults: true,
-    perTestResultsReady: testResultSheetsReady_(),
     intakeArchives: true,
     recentResultsRead: true,
     status: 'online',
@@ -264,7 +258,6 @@ function doPost(e) {
     workspaceWriteRequest_ = Boolean(lock);
     if(request&&request.action==='api'&&request.method==='GET'&&request.path==='/api/groups'&&request.body&&request.body.initializeReports===true){
       PropertiesService.getScriptProperties().setProperty('LK_EXCEL_LAYOUT_ARMED_V1','1');
-      PropertiesService.getScriptProperties().setProperty(TEST_RESULTS_ARMED,'1');
     }
     ensureSchema_(Boolean(lock));
     recoverWorkspaceChange_(Boolean(lock));
@@ -306,13 +299,6 @@ function doPost(e) {
       finishRequestWrite_();
       var committedLock=lock;lock=null;
       try{committedLock.releaseLock();}catch(ignored){}
-    }
-    // Report structure uses a separate maintenance lock, only on instructor
-    // reads or the verified deployment initializer. Cadets never build tabs,
-    // and formatting never holds the lock used by exam start/finish writes.
-    if(!lock&&!deferPublicSync_&&((publicSyncActor_&&publicSyncActor_.role===ROLE_INSTRUCTOR)
-        ||reportsInitializer)){
-      try{maintainTestResultSheets_(2);}catch(reportError){console.warn('Аркуші тестів буде доповнено: '+String(reportError.message||reportError));}
     }
     responsePresentations_.forEach(function(build){build();});responsePresentations_=[];
     if(String(request.method).toUpperCase()==='GET' && request.writtenProtocol!==1)response=legacyChoiceResponse_(response);
@@ -1059,9 +1045,9 @@ function writePublicRows_(sheet,first,rows) {
   for(var from=0;from<pairs.length;){var to=from+1;while(to<pairs.length&&pairs[to].column===pairs[to-1].column+1)to++;
     var fields=pairs.slice(from,to);sheet.getRange(first,fields[0].column+1,rows.length,fields.length).setValues(rows.map(function(row){return fields.map(function(field){return publicPhysicalValue_(field.index,row[field.index],layout.modern);});}));from=to;
   }
-  if(grew&&layout.modern){formatPublicResults_(sheet);PropertiesService.getScriptProperties().deleteProperty(TEST_RESULTS_DONE);}
+  if(grew&&layout.modern)formatPublicResults_(sheet);
 }
-function appendPublicRow_(sheet,row){var layout=publicLayout_(sheet),columns=layout.columns,width=Math.max.apply(null,columns)+1,values=Array(width).fill(''),grew=sheet.getLastRow()+1>sheet.getMaxRows();if(grew)sheet.insertRowsAfter(sheet.getMaxRows(),250);columns.forEach(function(column,index){if(column>=0)values[column]=publicPhysicalValue_(index,row[index],layout.modern);});sheet.appendRow(values);if(grew&&layout.modern){formatPublicResults_(sheet);PropertiesService.getScriptProperties().deleteProperty(TEST_RESULTS_DONE);}}
+function appendPublicRow_(sheet,row){var layout=publicLayout_(sheet),columns=layout.columns,width=Math.max.apply(null,columns)+1,values=Array(width).fill(''),grew=sheet.getLastRow()+1>sheet.getMaxRows();if(grew)sheet.insertRowsAfter(sheet.getMaxRows(),250);columns.forEach(function(column,index){if(column>=0)values[column]=publicPhysicalValue_(index,row[index],layout.modern);});sheet.appendRow(values);if(grew&&layout.modern)formatPublicResults_(sheet);}
 function publicPlaceholder_(user){return [safeCellText_(user.fullName),'','','','','',String(user.id),'','','','','',safeCellText_(user.groupName),'','Не проходив',''];}
 // Add one hidden identity column without moving existing data or replaying an
 // old migration backup. Re-running only fills it from authoritative result IDs.
@@ -1132,133 +1118,6 @@ function formatPublicResults_(sheet) {
   [['Складено','#e8f5ec','#166534'],['Не складено','#fdecec','#991b1b'],['Очікує перевірки','#fff4d6','#854d0e']].forEach(function(item){rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=($E2="'+item[0]+'")*(N("LK_REPORT_V1")=0)').setBackground(item[1]).setFontColor(item[2]).setRanges([sheet.getRange(2,5,body,2)]).build());});sheet.setConditionalFormatRules(rules);
 }
 
-// Per-test tabs are live formula views over the one durable public projection.
-// They add no publication writes, polling, triggers or reads to a cadet request.
-function testResultSheetsReady_() {
-  var p=PropertiesService.getScriptProperties(),id=p.getProperty(PUBLIC_RESULTS_PROPERTY);
-  return p.getProperty(TEST_RESULTS_ARMED)==='1'&&p.getProperty(TEST_RESULTS_DONE)===String(id||'')+':'+String(p.getProperty('LK_REV_tests')||'0');
-}
-function testResultBindingKey_(book,id){return TEST_RESULTS_TAB_PREFIX+book.getId()+'_'+sha256Hex_(String(id)).slice(0,32);}
-function testResultBinding_(book,id) {
-  var raw=PropertiesService.getScriptProperties().getProperty(testResultBindingKey_(book,id));
-  if(!raw)return null;
-  var value;try{value=JSON.parse(raw);}catch(ignored){}
-  if(!value||value.v!==1||value.testId!==String(id)||typeof value.name!=='string')fail_('Пошкоджено прив’язку аркуша тесту.','TEST_RESULTS_SCHEMA');
-  return value;
-}
-function claimTestResultSheet_(book,id,title) {
-  var props=PropertiesService.getScriptProperties(),key=testResultBindingKey_(book,id),binding=testResultBinding_(book,id),sheet=null;
-  if(binding)sheet=binding.sheetId!=null?book.getSheetById(binding.sheetId):book.getSheetByName(binding.name);
-  if(!sheet){
-    var suffix=id==='@index'?'':' · '+String(id),base=id==='@index'?TEST_RESULTS_INDEX:'Тест · '+String(title||'Без назви');
-    base=base.replace(/[\[\]*?\/\\:\x00-\x1f\x7f-\x9f]/g,' ').replace(/\s+/g,' ').trim();
-    base=base.slice(0,Math.max(1,100-suffix.length))+suffix;
-    var name=base,n=2;while(book.getSheetByName(name)){var tail=' ('+(n++)+')';name=base.slice(0,100-tail.length)+tail;}
-    binding={v:1,testId:String(id),name:name,sheetId:null,ready:false,capacity:0};
-    // Persist the name before creation: a lost insert acknowledgement reuses
-    // the same claimed sheet instead of producing duplicates on the retry.
-    props.setProperty(key,JSON.stringify(binding));sheet=book.insertSheet(name);
-  }
-  if(binding.sheetId!==sheet.getSheetId()){
-    binding.sheetId=sheet.getSheetId();binding.name=sheet.getName();props.setProperty(key,JSON.stringify(binding));
-  }
-  return {sheet:sheet,binding:binding,key:key};
-}
-function ensurePublicActualTestIds_(source,book) {
-  var props=PropertiesService.getScriptProperties(),key='LK_PUBLIC_ACTUAL_TEST_IDS_V1_'+book.getId();
-  var headers=source.getRange(1,1,1,source.getMaxColumns()).getValues()[0].map(String),columns=[];
-  headers.forEach(function(name,i){if(name==='_ID тесту')columns.push(i+1);});
-  if(columns.length>1)fail_('Повторюється ID тесту в таблиці.','TEST_RESULTS_SCHEMA');
-  var column=columns[0];if(column&&props.getProperty(key)==='1')return column;
-  // The one-time identity backfill must share the publication/deletion lock:
-  // otherwise a row removed during the read could bind another test's ID.
-  var lock=LockService.getScriptLock();if(!lock.tryLock(1))return 0;
-  try{
-  if(attemptTrafficPending_())return 0;
-  if(!column){column=source.getMaxColumns()+1;source.insertColumnsAfter(column-1,1);source.getRange(1,column).setValue('_ID тесту');}
-  publicLayouts_=publicLayouts_.filter(function(entry){return entry.sheet!==source;});
-  var resultSheet=sheet_('results'),count=Math.max(0,resultSheet.getLastRow()-1),byId=Object.create(null);
-  if(count)resultSheet.getRange(2,1,count,5).getValues().forEach(function(row){if(row[0])byId[String(row[0])]=String(row[4]||'');});
-  var rows=Math.max(0,source.getLastRow()-1),resultIdColumn=publicLayout_(source).columns[7]+1;
-  source.getRange(1,column,source.getMaxRows(),1).setNumberFormat('@');
-  if(rows){
-    var ids=source.getRange(2,resultIdColumn,rows,1).getValues(),previous=source.getRange(2,column,rows,1).getValues();
-    source.getRange(2,column,rows,1).setValues(ids.map(function(row,i){return [byId[String(row[0])]||previous[i][0]||''];}));
-  }
-  source.hideColumns(column,1);props.setProperty(key,'1');return column;
-  }finally{lock.releaseLock();}
-}
-function sheetColumnName_(column){var name='';for(;column;column=Math.floor((column-1)/26))name=String.fromCharCode(65+(column-1)%26)+name;return name;}
-function sheetFormulaName_(sheet){return "'"+sheet.getName().replace(/'/g,"''")+"'";}
-function sheetFormulaText_(value){return '"'+String(value).replace(/"/g,'""')+'"';}
-function testResultCatalog_(source,idColumn) {
-  var tests=listTests_(false),byId=Object.create(null);tests.forEach(function(t){byId[String(t.id)]={id:String(t.id),title:t.title};});
-  // Retain historical tests even if a very old release removed their catalog
-  // row. Never infer identity from a title: names can legitimately repeat.
-  var count=Math.max(0,source.getLastRow()-1);
-  if(count){var ids=source.getRange(2,idColumn,count,1).getValues(),titles=source.getRange(2,publicLayout_(source).columns[5]+1,count,1).getValues();
-    ids.forEach(function(row,i){var id=String(row[0]||'');if(id&&!byId[id])byId[id]={id:id,title:String(titles[i][0]||'Історичний тест')};});}
-  return Object.keys(byId).map(function(id){return byId[id];}).sort(function(a,b){return a.title.localeCompare(b.title,'uk')||a.id.localeCompare(b.id);});
-}
-function formatTestResultsIndex_(sheet) {
-  sheet.setFrozenRows(1);sheet.setColumnWidth(1,440);sheet.setColumnWidth(2,150);sheet.setColumnWidth(3,250);sheet.hideColumns(4,1);
-  sheet.getRange(1,1,1,4).setFontWeight('bold').setBackground('#17365d').setFontColor('#ffffff').setWrap(true);sheet.setRowHeight(1,42);
-}
-function maintainTestResultSheets_(limit) {
-  var props=PropertiesService.getScriptProperties();
-  if(props.getProperty(TEST_RESULTS_ARMED)!=='1'||testResultSheetsReady_()||attemptTrafficPending_()||props.getProperty('LK_INTAKE_ACTIVE'))return;
-  if(Number(props.getProperty('LK_TEST_RESULT_SHEETS_RETRY_V1')||0)>Date.now())return;
-  // This lock serializes only report maintenance. It never delays the script
-  // lock that authorizes cadet answers and exam deadlines.
-  var lock=LockService.getUserLock();if(!lock.tryLock(1))return;
-  try{
-    if(testResultSheetsReady_()||attemptTrafficPending_())return;
-    var revision=String(props.getProperty('LK_REV_tests')||'0'),book=publicResultsSpreadsheet_(false);
-    if(!book||!publicReportLayoutReady_())return;
-    var source=book.getSheetByName(PUBLIC_RESULTS_SHEET),idColumn=ensurePublicActualTestIds_(source,book);if(!idColumn)return;
-    var capacity=source.getMaxRows(),catalog=testResultCatalog_(source,idColumn);
-    var index=claimTestResultSheet_(book,'@index',TEST_RESULTS_INDEX),indexSheet=index.sheet,finished=[],processed=0,allReady=true;
-    if(!index.binding.ready){
-      if(indexSheet.getMaxColumns()<4)indexSheet.insertColumnsAfter(indexSheet.getMaxColumns(),4-indexSheet.getMaxColumns());
-      indexSheet.getRange(1,1,1,4).setValues([['Тест','Результатів','Відкрити таблицю','_ID тесту']]);formatTestResultsIndex_(indexSheet);
-      index.binding.ready=true;props.setProperty(index.key,JSON.stringify(index.binding));
-    }
-    for(var i=0;i<catalog.length;i++){
-      var test=catalog[i],binding=testResultBinding_(book,test.id),sheet=binding&&binding.sheetId!=null?book.getSheetById(binding.sheetId):null;
-      var ready=sheet&&binding.ready&&binding.capacity>=capacity;
-      if(!ready){
-        if(processed>=Math.max(1,Math.min(2,limit||2))||attemptTrafficPending_()){allReady=false;continue;}
-        var claimed=claimTestResultSheet_(book,test.id,test.title);sheet=claimed.sheet;binding=claimed.binding;processed++;
-        if(sheet.getMaxColumns()<PUBLIC_RESULTS_HEADERS.length)sheet.insertColumnsAfter(sheet.getMaxColumns(),PUBLIC_RESULTS_HEADERS.length-sheet.getMaxColumns());
-        if(sheet.getMaxRows()<capacity)sheet.insertRowsAfter(sheet.getMaxRows(),capacity-sheet.getMaxRows());
-        if(!binding.ready){
-          sheet.getRange(1,1,1,PUBLIC_RESULTS_HEADERS.length).setValues([PUBLIC_RESULTS_HEADERS.slice()]);
-          // Exact test identity keeps replacements, retakes and equal titles
-          // distinct. Open ranges include later rows without another RPC.
-          var name=sheetFormulaName_(source),key=sheetColumnName_(idColumn);
-          sheet.getRange(2,1).setFormula('=IFNA(FILTER('+name+'!A2:O,'+name+'!'+key+'2:'+key+'='+sheetFormulaText_(test.id)+'),"")');
-        }
-        formatPublicResults_(sheet);binding.ready=true;binding.capacity=sheet.getMaxRows();props.setProperty(claimed.key,JSON.stringify(binding));
-      }
-      finished.push({test:test,sheet:sheet});
-    }
-    // Only this generated index is rewritten. Source rows, manual columns,
-    // instructor-created tabs and the existing rating remain untouched.
-    var rows=finished.map(function(entry){var tab=sheetFormulaName_(entry.sheet);return [safeCellText_(entry.test.title),'=COUNTIF('+tab+'!O2:O,"<>")','=HYPERLINK('+sheetFormulaText_(book.getUrl().split('#')[0]+'#gid='+entry.sheet.getSheetId())+',"Відкрити результати")',entry.test.id];});
-    if(indexSheet.getMaxRows()<rows.length+1)indexSheet.insertRowsAfter(indexSheet.getMaxRows(),rows.length+1-indexSheet.getMaxRows());
-    var previous=Math.max(0,indexSheet.getLastRow()-1),height=Math.max(previous,rows.length);
-    if(height){while(rows.length<height)rows.push(['','','','']);indexSheet.getRange(2,1,height,4).setValues(rows);indexSheet.getRange(2,1,height,4).setWrap(true).setVerticalAlignment('middle');indexSheet.getRange(2,2,height,1).setNumberFormat('0');}
-    if(allReady&&capacity===source.getMaxRows()&&revision===String(props.getProperty('LK_REV_tests')||'0')){
-      // Keep the combined projection as a reversible technical source. The
-      // instructor opens the index and individual tests instead of one list.
-      if(!source.isSheetHidden())source.hideSheet();
-      props.setProperty(TEST_RESULTS_DONE,book.getId()+':'+revision);
-    }
-    props.deleteProperty('LK_TEST_RESULT_SHEETS_RETRY_V1');
-  }catch(error){props.setProperty('LK_TEST_RESULT_SHEETS_RETRY_V1',String(Date.now()+30000));throw error;}
-  finally{lock.releaseLock();}
-}
-
 function sheetIsEmpty_(sheet) {
   return !sheet || sheet.getLastRow() < 1 || (sheet.getLastRow() === 1 && !String(sheet.getRange(1, 1).getValue() || ''));
 }
@@ -1301,13 +1160,11 @@ function publicResultRows_() {
 
 function resultsSheetInfo_() {
   var spreadsheet = publicResultsSpreadsheet_(false);
-  var binding=spreadsheet&&testResultBinding_(spreadsheet,'@index');
-  var sheet=spreadsheet&&(binding&&binding.ready&&spreadsheet.getSheetById(binding.sheetId)||spreadsheet.getSheetByName(PUBLIC_RESULTS_SHEET));
+  var sheet = spreadsheet && spreadsheet.getSheetByName(PUBLIC_RESULTS_SHEET);
   return {
     available: Boolean(spreadsheet),
     url: spreadsheet ? spreadsheet.getUrl().split('#')[0]+(sheet?'#gid='+sheet.getSheetId():'') : '',
-    title: PUBLIC_RESULTS_TITLE,
-    perTestResults: true
+    title: PUBLIC_RESULTS_TITLE
   };
 }
 
