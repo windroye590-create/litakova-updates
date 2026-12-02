@@ -105,6 +105,44 @@ await check('Signing reads its current secret once per mutation, then drops the 
  try{request('POST','/api/tests/'+training.id+'/start',other,{submissionId:'pc-'+randomUUID()});}finally{props.getProperty=read;}
  assert.equal(secretReads,1);assert.equal(context.requestSigningSecret_,null);assert.equal(context.requestSigningActive_,false);measurements.secretReadsPerStart=secretReads;
 });
+await check('Exam requests read the live user before the write lock and recheck an intervening account change',()=>{
+ const owner=person(),users=context.sheet_('users');
+ const live=context.findUserById_(owner.user.id),row=users.getRange(live.rowNumber,8),locking=context.LockService.getScriptLock;
+ const find=context.findUserById_,reads=[];
+ let held=false,revoke=false;
+ context.LockService.getScriptLock=()=>({
+  tryLock(){held=true;if(revoke){
+   row.setValue(false);
+   props.setProperty('LK_WORKSPACE_WRITE',JSON.stringify({v:1,nonce:'synthetic-account-change',scopes:['cadets']}));
+  }return true;},
+  releaseLock(){held=false;}
+ });
+ context.findUserById_=(id,skip)=>{if(String(id)===String(owner.user.id))reads.push(held?'locked':'before');return find(id,skip);};
+ try{
+  const attempt=start(owner);
+  assert.deepEqual(reads,['before']);
+  assert.equal(attempt.document.revision,1);
+  reads.length=0;revoke=true;
+  assert.throws(()=>request('POST','/api/exam-session/finish',owner,finishBody(attempt,owner)),{code:'SESSION_EXPIRED'});
+  assert.deepEqual(reads,['before','locked']);
+  assert.equal(headers(owner).length,1);
+  assert.ok(!results.rows.some(item=>String(item[1])===String(owner.user.id)));
+ }finally{row.setValue(true);context.findUserById_=find;context.LockService.getScriptLock=locking;}
+});
+
+await check('A durable exam finish queues publication without reading its appended result row',()=>{
+ const owner=person(),attempt=start(owner),original=results.getLastRow,append=results.appendRow;
+ let written=false;
+ results.appendRow=function(row){const value=append.call(this,row);written=true;return value;};
+ results.getLastRow=function(){assert.equal(written,false,'Result sheet was queried again after append');return original.call(this);};
+ try{
+  const r=request('POST','/api/exam-session/finish',owner,finishBody(attempt,owner));
+  assert.equal(r.tableSynced,false);
+  assert.equal(r.completion.result.correct,50);
+  assert.equal(results.rows.at(-1)[26],'pending');
+ }finally{results.getLastRow=original;results.appendRow=append;}
+});
+
 await check('Busy delivery retries stay staggered and bounded while offline backoff remains exponential',()=>{
  for(const code of ['BUSY','STATE_BUSY','HTTP_429'])for(const n of [1,2,5,100]){
   const low=C.deliveryRetryDelay(n,code,()=>0),high=C.deliveryRetryDelay(n,code,()=>1);

@@ -15,7 +15,11 @@ function loadTestProperties_() {
     setProperty:function(key,value){native.setProperty(LT_NAMESPACE+key,String(value));return this;},
     deleteProperty:function(key){native.deleteProperty(LT_NAMESPACE+key);return this;},
     getProperties:function(){var all=native.getProperties(),out={};Object.keys(all).forEach(function(key){if(key.indexOf(LT_NAMESPACE)===0)out[key.slice(LT_NAMESPACE.length)]=all[key];});return out;},
-    setProperties:function(values,replace){if(replace)this.deleteAllProperties();var self=this;Object.keys(values).forEach(function(key){self.setProperty(key,values[key]);});return this;},
+    setProperties:function(values,replace){
+      if(replace)this.deleteAllProperties();
+      var namespaced={};Object.keys(values).forEach(function(key){namespaced[LT_NAMESPACE+key]=String(values[key]);});
+      native.setProperties(namespaced);return this;
+    },
     deleteAllProperties:function(){var all=this.getProperties(),self=this;Object.keys(all).forEach(function(key){self.deleteProperty(key);});return this;}
   };
 }
@@ -25,7 +29,10 @@ function loadTestCache_() {
     get:function(key){return native.get(LT_NAMESPACE+key);},
     put:function(key,value,seconds){ltMetrics.cacheKeys.push(key);native.put(LT_NAMESPACE+key,value,seconds);},
     remove:function(key){native.remove(LT_NAMESPACE+key);},
-    getAll:function(keys){var out={},self=this;keys.forEach(function(key){var value=self.get(key);if(value!==null)out[key]=value;});return out;},
+    getAll:function(keys){
+      var values=native.getAll(keys.map(function(key){return LT_NAMESPACE+key;})),out={};
+      Object.keys(values).forEach(function(key){out[key.slice(LT_NAMESPACE.length)]=values[key];});return out;
+    },
     putAll:function(values,seconds){var self=this;Object.keys(values).forEach(function(key){self.put(key,values[key],seconds);});},
     removeAll:function(keys){var self=this;keys.forEach(function(key){self.remove(key);});}
   };

@@ -155,12 +155,14 @@ class KeyValueStore {
   getProperties() { return Object.fromEntries(this.values); }
   getProperty(key) { return this.values.get(key) ?? null; }
   setProperty(key, value) { this.values.set(key, String(value)); return this; }
+  setProperties(values) { for (const [key,value] of Object.entries(values)) this.setProperty(key,value); return this; }
   deleteProperty(key) { this.values.delete(key); return this; }
 }
 
 class CacheStore {
   constructor() { this.values = new Map(); }
   get(key) { return this.values.get(key) ?? null; }
+  getAll(keys) { return Object.fromEntries(keys.filter(key=>this.values.has(key)).map(key=>[key,this.values.get(key)])); }
   put(key, value) { this.values.set(key, String(value)); }
   remove(key) { this.values.delete(key); }
 }

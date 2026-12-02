@@ -247,13 +247,19 @@ function doPost(e) {
         && (request.path === '/api/results' || request.path === '/api/instructor/exam-pauses' || /^\/api\/instructor\/cadets\/[^/]+\/military$/.test(String(request.path)) || /^\/api\/exam-session\//.test(String(request.path)) || /^\/api\/tests\/[^/]+\/start$/.test(String(request.path))
           || request.path === '/api/account-state/document' && request.body && request.body.key === 'training')
         || String(request.method).toUpperCase() === 'GET' && (request.path === '/api/exam-session' || request.path === '/api/instructor/exam-pauses'));
-    noteAttemptTraffic_(request);
-    var mutation = requiresWriteLock_(request);
+    var signedCadet = noteAttemptTraffic_(request);
+    var mutation = requiresWriteLock_(request), examIdentity = null;
+    if (mutation && signedCadet && /^\/api\/exam-session\/(?:start|save|finish|claim|release)$/.test(request.path)) {
+      examIdentity = prepareExamIdentity_(signedCadet);
+    }
     if (mutation) {
       lock = LockService.getScriptLock();
       // Return quickly instead of occupying all Apps Script execution slots.
       // PCs retain the same submission key and retry with exponential jitter.
-      if (!lock.tryLock(2000)) fail_('Сервер зайнятий. Результат буде надіслано повторно.', 'BUSY');
+      if (!lock.tryLock(2000)) {
+        lock = null;
+        fail_('Сервер зайнятий. Результат буде надіслано повторно.', 'BUSY');
+      }
     }
     workspaceWriteRequest_ = Boolean(lock);
     if(request&&request.action==='api'&&request.method==='GET'&&request.path==='/api/groups'&&request.body&&request.body.initializeReports===true){
@@ -269,7 +275,7 @@ function doPost(e) {
     if (!request || request.action !== 'api') {
       fail_('Ця версія сервера приймає лише захищені API-запити.', 'UNSUPPORTED_CLIENT');
     }
-    var response = routeApi_(request);
+    var response = routeApi_(request, examIdentity);
     if (publicSyncActor_) {
       // A bounded worker runs only after authentication and a successful API
       // operation. It uses the same script lock as result/grade mutations.
@@ -579,19 +585,18 @@ function workspaceScopes_(path) {
 // an interrupted revision commit, including writes left by older server versions.
 function recoverWorkspaceChange_(lockHeld) {
   var props=PropertiesService.getScriptProperties();
-  if(!props.getProperty('LK_WORKSPACE_WRITE'))return;
+  var raw=props.getProperty('LK_WORKSPACE_WRITE');
+  if(!raw)return;
   var ownLock=null;
   if(!lockHeld){ownLock=LockService.getScriptLock();if(!ownLock.tryLock(1))return;}
   try{
-    var raw=props.getProperty('LK_WORKSPACE_WRITE');if(!raw)return;
+    if(ownLock)raw=props.getProperty('LK_WORKSPACE_WRITE');
+    if(!raw)return;
     var marker;try{marker=JSON.parse(raw);}catch(ignored){}
     var allowed=['groups','tests','cadets','results','materials','progress'];
     var valid=marker&&marker.v===1&&typeof marker.nonce==='string'&&marker.nonce
       &&Array.isArray(marker.scopes)&&marker.scopes.length&&marker.scopes.every(function(k){return allowed.indexOf(k)>=0;});
-    var scopes=valid?marker.scopes:allowed,nonce=valid?marker.nonce:Utilities.getUuid();
-    scopes.forEach(function(k){props.setProperty('LK_REV_'+k,nonce);});
-    // Never remove the recovery obligation before every affected cursor commits.
-    props.deleteProperty('LK_WORKSPACE_WRITE');
+    commitWorkspaceRevisions_(props,valid?marker:{scopes:allowed,nonce:Utilities.getUuid()});
   }finally{if(ownLock)ownLock.releaseLock();}
 }
 function beginWorkspaceChange_(scopes) {
@@ -602,9 +607,17 @@ function beginWorkspaceChange_(scopes) {
   PropertiesService.getScriptProperties().setProperty('LK_WORKSPACE_WRITE',JSON.stringify(next));
   workspaceMutation_=next;
 }
+function commitWorkspaceRevisions_(props, marker) {
+  var revisions = {};
+  marker.scopes.forEach(function(scope){revisions['LK_REV_'+scope]=marker.nonce;});
+  props.setProperties(revisions);
+  // Never remove the recovery obligation before every affected cursor commits.
+  props.deleteProperty('LK_WORKSPACE_WRITE');
+}
 function finishWorkspaceChange_() {
   if (!workspaceMutation_) return;
-  recoverWorkspaceChange_(true);workspaceMutation_=null;
+  commitWorkspaceRevisions_(PropertiesService.getScriptProperties(),workspaceMutation_);
+  workspaceMutation_=null;
 }
 function workspaceRevisions_(user,all) {
   var p=PropertiesService.getScriptProperties(),out={},finger=String(user.id)+':'+user.role+':'+String(user.groupName||'')+':written1:deleted-retakes1:result-series1';
@@ -635,7 +648,7 @@ function conditionalWorkspace_(user,body) {
   return out;
 }
 
-function routeApi_(request) {
+function routeApi_(request, examIdentity) {
   var method = String(request.method || 'GET').toUpperCase();
   var path = String(request.path || '');
   var body = request.body && typeof request.body === 'object' ? request.body : {};
@@ -655,7 +668,7 @@ function routeApi_(request) {
   if (method === 'GET' && path === '/api/groups') return {groups: listGroups_()};
   if (method === 'GET' && path === '/api/app-info') return appInfo_();
 
-  var user = requireSession_(request.token);
+  var user = requireSession_(request.token, examIdentity);
   publicSyncActor_ = user;
   if(user.role===ROLE_CADET&&method==='POST'&&deferPublicSync_){
     attemptTrafficRequest_=true;
@@ -862,13 +875,18 @@ function createInitialInstructorCode() {
   }
 }
 
-function privateSchemaReady_(cache) {
-  return cache.get('LK_SCHEMA_READY_API25')==='1'&&cache.get('LK_SCHEMA_READY_PUBLIC_CADETS_V1')==='1'&&cache.get('LK_SCHEMA_CADET_CARD_V1')==='1'&&cache.get('LK_SCHEMA_ANSWER_CHANGES_V1')==='1'&&cache.get('LK_SCHEMA_EXAM_PAUSES_V1')==='1';
+var PRIVATE_SCHEMA_CACHE_KEYS_ = [
+  'LK_SCHEMA_READY_API25','LK_SCHEMA_READY_PUBLIC_CADETS_V1','LK_SCHEMA_CADET_CARD_V1',
+  'LK_SCHEMA_ANSWER_CHANGES_V1','LK_SCHEMA_EXAM_PAUSES_V1'
+];
+function privateSchemaReady_(flags) {
+  return PRIVATE_SCHEMA_CACHE_KEYS_.every(function(key){return flags[key]==='1';});
 }
 function ensureSchema_(lockHeld, force) {
   var cache = CacheService.getScriptCache();
-  var schemaReady=privateSchemaReady_(cache);
-  if(!force&&schemaReady&&cache.get('LK_SCHEMA_EXCEL_V1')==='1'&&publicReportLayoutReady_())return;
+  var keys=PRIVATE_SCHEMA_CACHE_KEYS_.concat('LK_SCHEMA_EXCEL_V1'),flags=cache.getAll(keys);
+  var schemaReady=privateSchemaReady_(flags);
+  if(!force&&schemaReady&&flags.LK_SCHEMA_EXCEL_V1==='1'&&publicReportLayoutReady_())return;
   var ownLock = null;
   if (!lockHeld) {
     ownLock = LockService.getScriptLock();
@@ -878,8 +896,9 @@ function ensureSchema_(lockHeld, force) {
     // Another request may have completed initialization while this read waited
     // for the lock. Do not repeat all header writes using the earlier cache.
     if(!force){
-      schemaReady=privateSchemaReady_(cache);
-      if(schemaReady&&cache.get('LK_SCHEMA_EXCEL_V1')==='1'&&publicReportLayoutReady_())return;
+      if(ownLock)flags=cache.getAll(keys);
+      schemaReady=privateSchemaReady_(flags);
+      if(schemaReady&&flags.LK_SCHEMA_EXCEL_V1==='1'&&publicReportLayoutReady_())return;
     }
     var properties=PropertiesService.getScriptProperties();
     if(force||!schemaReady){
@@ -1447,7 +1466,11 @@ function noteAttemptTraffic_(request) {
     if(!secureEquals_(parts[1],signText_(parts[0])))return;
     var payload=JSON.parse(base64UrlToText_(parts[0]));
     if(payload.r===ROLE_CADET&&payload.u&&Number(payload.e)>Date.now()){
-      CacheService.getScriptCache().put(ATTEMPT_TRAFFIC_CACHE_,String(Date.now()+ATTEMPT_QUIET_MS_),30);attemptTrafficHint_=true;
+      try {
+        CacheService.getScriptCache().put(ATTEMPT_TRAFFIC_CACHE_,String(Date.now()+ATTEMPT_QUIET_MS_),30);
+        attemptTrafficHint_=true;
+      }catch(ignored){}
+      return payload;
     }
   }catch(ignored){}
 }
@@ -1536,29 +1559,31 @@ function publicUser_(user) {
   };
 }
 
-function findUserById_(id) {
-  var wanted = String(id), sheet = sheet_('users'), last = sheet.getLastRow();
-  if (last < 2) return null;
+function findUserById_(id, skipCredentialRepair) {
+  var wanted = String(id), sheet = sheet_('users');
   var key = 'LK_USER_ROW_V1_' + sha256Hex_(wanted), hint = null;
   try { hint = JSON.parse(CacheService.getScriptCache().get(key) || 'null'); } catch (ignored) {}
   // Only an address is cached. Every authorization re-reads the live identity,
   // including status, role and credentials; moved/deleted rows cannot alias it.
-  if (hint && Number.isInteger(hint.row) && hint.row >= 2 && hint.row <= last) {
-    var row = sheet.getRange(hint.row, 1, 1, 9).getValues()[0];
-    if (String(row[0]) === wanted) return userFromRow_(row, hint.row - 2);
+  if (hint && Number.isInteger(hint.row) && hint.row >= 2) {
+    var row = null;
+    try { row = sheet.getRange(hint.row, 1, 1, 9).getValues()[0]; } catch (ignored) {}
+    if (row && String(row[0]) === wanted) return userFromRow_(row, hint.row - 2, skipCredentialRepair);
   }
+  var last = sheet.getLastRow();
+  if (last < 2) return null;
   var ids = sheet.getRange(2, 1, last - 1, 1).getValues();
   for (var index = 0; index < ids.length; index += 1) {
     if (String(ids[index][0]) !== wanted) continue;
     var number = index + 2, row = sheet.getRange(number, 1, 1, 9).getValues()[0];
     if (String(row[0]) === wanted) {
       try { CacheService.getScriptCache().put(key, JSON.stringify({row: number}), 21600); } catch (ignored) {}
-      return userFromRow_(row, index);
+      return userFromRow_(row, index, skipCredentialRepair);
     }
     // A concurrent row deletion can move the identity after the ID scan.
     // One atomic full snapshot is a safe, rare fallback for that race.
     var rows = dataRows_('users');
-    for (var at = 0; at < rows.length; at++) if (String(rows[at][0]) === wanted) return userFromRow_(rows[at], at);
+    for (var at = 0; at < rows.length; at++) if (String(rows[at][0]) === wanted) return userFromRow_(rows[at], at, skipCredentialRepair);
     return null;
   }
   return null;
@@ -1782,16 +1807,44 @@ function issueToken_(user) {
   return payload + '.' + signText_(payload);
 }
 
-function requireSession_(token) {
+// Take the live account read before joining the exam write queue. A pending
+// or completed account/group change invalidates it once the lock is acquired.
+function prepareExamIdentity_(payload) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var cadets = props.getProperty('LK_REV_cadets'), groups = props.getProperty('LK_REV_groups');
+    var pending = props.getProperty('LK_WORKSPACE_WRITE');
+    if (pending) {
+      var marker = JSON.parse(pending);
+      if (!marker || marker.v !== 1 || !Array.isArray(marker.scopes) ||
+          marker.scopes.indexOf('cadets') >= 0 || marker.scopes.indexOf('groups') >= 0) return null;
+    }
+    var user = findUserById_(payload.u, true);
+    if (!user || [user.passwordHash,user.passwordSalt].some(function(value){return String(value).charAt(0)==='#';})) return null;
+    return {payload:payload,user:user,cadets:cadets,groups:groups};
+  } catch (ignored) {
+    return null;
+  }
+}
+
+function readSessionPayload_(token) {
   var parts = String(token || '').split('.');
   if (parts.length !== 2 || !secureEquals_(parts[1], signText_(parts[0]))) {
     fail_('Сеанс завершено. Увійдіть ще раз.', 'SESSION_EXPIRED');
   }
   var payload;
   try {payload=JSON.parse(base64UrlToText_(parts[0]));}catch(ignored){fail_('Сеанс завершено. Увійдіть ще раз.','SESSION_EXPIRED');}
+  return payload;
+}
+
+function requireSession_(token, examIdentity) {
+  var payload = examIdentity ? examIdentity.payload : readSessionPayload_(token);
   if(!payload||!payload.u||Number(payload.e||0)<=Date.now())fail_('Сеанс завершено. Увійдіть ще раз.','SESSION_EXPIRED');
   // Service failures must remain retryable, rather than logging out a valid user.
-  var user = findUserById_(payload.u);
+  var props = PropertiesService.getScriptProperties();
+  var stable = examIdentity && examIdentity.cadets === props.getProperty('LK_REV_cadets') &&
+    examIdentity.groups === props.getProperty('LK_REV_groups');
+  var user = stable ? examIdentity.user : findUserById_(payload.u);
   if (!user || !user.active || cadetDeletionPending_(user.id) || user.role !== payload.r
         || Number(payload.v || 0) !== sessionVersion_(user.id)
         || (payload.c!=null&&!secureEquals_(payload.c,sessionCredential_(user)))
@@ -2367,7 +2420,6 @@ function submitResult_(user, body, examSource, recoveryApproval) {
     result.durationSeconds, completedAt, result.passed == null ? '' : result.passed, safeCellText_(submissionId),
     JSON.stringify(selected), result.examExitCount, result.examPinned, result.gradingStatus, result.earnedPoints, result.maxPoints, result.choiceTotal, result.pendingWritten, 0, '{}', result.examRecovered, safeCellText_(result.recoveredBy), result.recoveredAt,'pending'
   ]);
-  var committedRow=sheet_('results').getLastRow();
   resultLookupCache_=null;
   invalidatePublicSync_();
   // The result is committed. Failures in auxiliary sheets must not turn an
@@ -2386,7 +2438,7 @@ function submitResult_(user, body, examSource, recoveryApproval) {
   }
   // Older clients already attempted the auxiliary writes above. Keep their
   // original publication behavior; deferred clients leave the durable flag.
-  var tableSynced = publishCommittedResult_(result,committedRow,false);
+  var tableSynced = !deferPublicSync_ && publishCommittedResult_(result,sheet_('results').getLastRow(),false);
   var response={result:result,tableSynced:tableSynced};
   presentResponse_(function(){response.review=buildResultReview_(user,result,test,selected,{});response.practice=mistakePractice_(result,test,selected,null);});
   return response;
@@ -4392,7 +4444,7 @@ function pcStateWrite_(user,key,body,observed) {
   var digest=sha256Hex_(raw),headers=pcStateHeaders_(user,metadata),old=pcStateLatest_(headers,key),props=PropertiesService.getScriptProperties();
   if(old&&String(old.row[7])===request){
     if(String(old.row[8])!==digest)fail_('Ключ синхронізації вже використано для інших даних.','REQUEST_CONFLICT');
-    props.setProperty('LK_PC_STATE_'+user.id,Utilities.getUuid());
+    if(key!=='exam-attempt')props.setProperty('LK_PC_STATE_'+user.id,Utilities.getUuid());
     return {accountSyncProtocol:1,userId:String(user.id),document:pcStateRead_(user,key,old)};
   }
   if(expected!==(old?Number(old.row[2]):0))fail_('На іншому ПК вже збережена нова версія. Оберіть, яку чернетку продовжити.','REVISION_CONFLICT');
@@ -4404,13 +4456,15 @@ function pcStateWrite_(user,key,body,observed) {
   var generation=Utilities.getUuid(),revision=expected+1,updated=new Date().toISOString(),sheet=sheet_('pcState');
   var rows=parts.map(function(part,i){return [String(user.id),key,revision,generation,i,parts.length,updated,request,digest,'json:'+part];});
   var first=sheet.getLastRow()+1,needed=first+rows.length;
-  if(sheet.getMaxRows()<needed)sheet.insertRowsAfter(sheet.getMaxRows(),needed-sheet.getMaxRows());
+  var capacity=sheet.getMaxRows();
+  if(capacity<needed)sheet.insertRowsAfter(capacity,needed-capacity);
   requestWriteFlushed_=false;
   sheet.getRange(first,1,rows.length,10).setValues(rows);
   // Commit only after every payload part was written successfully.
   var committed=[String(user.id),key,revision,generation,-1,parts.length,updated,request,digest,''];
   sheet.appendRow(committed);
-  props.setProperty('LK_PC_STATE_'+user.id,Utilities.getUuid());
+  // The general account-sync index excludes exams and has its own cursor.
+  if(key!=='exam-attempt')props.setProperty('LK_PC_STATE_'+user.id,Utilities.getUuid());
   var nextMetadata=metadata.concat(rows.map(function(row){return row.slice(0,9);}),[committed.slice(0,9)]);
   if(headers.filter(function(h){return String(h.row[1])===key;}).length>=3)
     props.setProperty('LK_PC_STATE_GC_V1','1');
