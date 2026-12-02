@@ -26,10 +26,16 @@ context.copyObject_=function(value){
 context.buildResultReview_=function(...args){if(active){active.reviewLocks.push(held);active.events.push('review');}return original.review(...args);};
 context.JSON={parse:JSON.parse,stringify(value,...args){if(active&&value?.ok!==undefined){active.serializations.push(held);active.events.push('serialize');}return JSON.stringify(value,...args);}};
 const range=Object.getPrototypeOf(context.sheet_('results').getRange(1,1)),read=range.getValues,set=range.setValues;
-range.getValues=function(){if(active&&!held)active.postUnlockReads++;return read.call(this);};
+range.getValues=function(){
+ if(active&&!held){
+  if(active.events.includes('unlock'))active.postUnlockReads++;
+  else active.preLockReads.push(this.sheet.getName());
+ }
+ return read.call(this);
+};
 range.setValues=function(...args){if(active)assert.equal(held,true,'Sheets writes remain inside the lock');return set.apply(this,args);};
 function request(owner,method,path,body={},legacy=false){const p=C.payload(method,path,owner.token,body);if(legacy)delete p.deliveryProtocol;return JSON.parse(context.doPost({postData:{contents:JSON.stringify(p)}}).text);}
-function measure(name,run,extra={}){active={events:[],flushes:0,publicCopies:[],reviewLocks:[],serializations:[],postUnlockReads:0,...extra};try{const reply=run();assert.equal(held,false);measurements[name]=active;return reply;}finally{active=null;}}
+function measure(name,run,extra={}){active={events:[],flushes:0,publicCopies:[],reviewLocks:[],serializations:[],preLockReads:[],postUnlockReads:0,...extra};try{const reply=run();assert.equal(held,false);measurements[name]=active;return reply;}finally{active=null;}}
 function good(reply){assert.equal(reply.ok,true,reply.error);return reply;}
 const body=(test,submissionId,permit)=>({...regressionBody(test,submissionId),writtenProtocol:1,choiceProtocol:2,answers:test.questions.map(q=>({questionId:q.id,answerIds:q.answers.filter(a=>a.isCorrect).map(a=>a.id)})),...(permit?{startPermit:permit}:{})});
 try{
@@ -50,6 +56,8 @@ try{
  await check('A large exam copies its public snapshot after unlocking while preserving all question IDs',()=>{
   began=good(measure('examStart',()=>request(owners[1],'POST','/api/exam-session/start',{testId:exam.id,deviceId:'synthetic-transfer-device',requestId:crypto.randomUUID()})));
   const m=measurements.examStart;assert.deepEqual(m.publicCopies,[false]);assert.deepEqual(m.serializations,[false]);assert.equal(m.postUnlockReads,0);assert.equal(m.flushes,1);
+  assert.ok(m.preLockReads.length>0);
+  assert.deepEqual([...new Set(m.preLockReads)],[context.sheet_('users').getName()]);
   assert.equal(began.document.value.test.questions.length,200);assert.equal(JSON.stringify(began).includes('sourceTest'),false);assert.equal(JSON.stringify(began).includes('isCorrect'),false);
   const raw=Buffer.from(JSON.stringify(began));const zipped=gzipSync(raw);measurements.syntheticWire={plainBytes:raw.length,gzipBytes:zipped.length};assert.ok(zipped.length<raw.length);
  });
@@ -60,6 +68,8 @@ try{
   ending=finishBody();finished=good(measure('examFinish',()=>request(owners[1],'POST','/api/exam-session/finish',ending)));
   assert.equal(finished.completion.result.correct,200);assert.equal(finished.document.value.status,'completed');
   const m=measurements.examFinish;assert.equal(m.flushes,2);assert.deepEqual(m.reviewLocks,[false]);assert.deepEqual(m.publicCopies,[false]);assert.deepEqual(m.serializations,[false]);assert.equal(m.postUnlockReads,0);
+  assert.ok(m.preLockReads.length>0);
+  assert.deepEqual([...new Set(m.preLockReads)],[context.sheet_('users').getName()]);
   assert.equal(Object.keys(JSON.parse(context.resultRecordById_(finished.completion.result.id).row[13])).length,200);
  });
  await check('Retrying an exam completion after a lost response returns exactly one saved result',()=>{
