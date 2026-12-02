@@ -2,6 +2,11 @@ name: Перевірити сховище справжнього Windows EXE
 
 on:
   workflow_dispatch:
+    inputs:
+      exam_delivery:
+        description: Перевірити іспит із 50 питань після відключення мережі
+        type: boolean
+        default: false
   workflow_run:
     workflows: ['Випустити EXE та Apps Script']
     types: [completed]
@@ -48,6 +53,14 @@ jobs:
       - name: Verify real WinHTTP gzip, redirect and decoded byte limits
         shell: pwsh
         run: python source/tests/windows-http-compression.py windows-http-compression.json
+      - name: Verify offline exam delivery with the actual Windows EXE
+        if: github.event_name == 'workflow_dispatch' && inputs.exam_delivery
+        shell: pwsh
+        run: |
+          npm --prefix source install --ignore-scripts --no-audit --no-fund --no-package-lock
+          Push-Location source
+          try { npx playwright install chromium } finally { Pop-Location }
+          node source/tests/windows-exam-delivery.mjs channel/Litakova-Komisiia-PC.exe windows-exam-delivery.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -55,4 +68,5 @@ jobs:
           path: |
             windows-private-storage.json
             windows-http-compression.json
+            windows-exam-delivery.json
           if-no-files-found: warn
