@@ -56,11 +56,12 @@ jobs:
       - name: Verify offline exam delivery with the actual Windows EXE
         if: github.event_name == 'workflow_dispatch' && inputs.exam_delivery
         shell: pwsh
+        working-directory: source
         run: |
-          npm --prefix source install --ignore-scripts --no-audit --no-fund --no-package-lock
-          Push-Location source
-          try { npx playwright install chromium } finally { Pop-Location }
-          node source/tests/windows-exam-delivery.mjs channel/Litakova-Komisiia-PC.exe windows-exam-delivery.json
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+          npx playwright install chromium
+          node tests/windows-exam-delivery.mjs ../channel/Litakova-Komisiia-PC.exe ../windows-exam-delivery.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
