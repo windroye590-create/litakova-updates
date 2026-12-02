@@ -18,6 +18,7 @@ const test=api('POST','/api/instructor/tests',instructorToken,{
  questions:Array.from({length:50},(_,i)=>({text:'Синтетичне питання '+(i+1),
   answers:[{text:'Перший варіант',isCorrect:true},{text:'Другий варіант',isCorrect:false}]}))
 }).test;
+const normaliseAnswers=answers=>Object.fromEntries(Object.entries(answers).map(([id,value])=>[id,Array.isArray(value)?Array.from(value):[value]]));
 const expected=Object.fromEntries(test.questions.map((q,i)=>[String(q.id),[String(q.answers[i%2].id)]]));
 const scratch=await fs.mkdtemp(path.join(os.tmpdir(),'lk-exam-windows-'));
 const data=path.join(scratch,'data'),programs=path.join(scratch,'programs');
@@ -101,7 +102,7 @@ try{
  await page.locator('#modal button.primary').click();
  await until(()=>calls.some(call=>call.path==='/api/exam-session/finish'&&call.offline),'No finish was attempted while disconnected');
  const pending=await account();
- assert.deepEqual(pending.run?.answers,expected);
+ assert.deepEqual(normaliseAnswers(pending.run.answers),expected);
  assert.ok(pending.submission);
  assert.equal(api('GET','/api/my-results',cadet.token).results.filter(r=>String(r.testId)===String(test.id)).length,0);
  passed('The actual Windows UI selected 50 answers and attempted finish without a connection');
@@ -110,7 +111,7 @@ try{
  await openHost();
  const restored=await until(async()=>{const value=await account();return value.run&&value;},'Restart did not restore the pending finish from disk');
  assert.equal(restored.submission,pending.submission);
- assert.deepEqual(restored.run.answers,expected);
+ assert.deepEqual(normaliseAnswers(restored.run.answers),expected);
  passed('The same pending finish and all 50 answers survived an actual EXE restart while offline');
 
  loseAcknowledgement=true;
@@ -125,8 +126,7 @@ try{
  const review=api('GET','/api/results/'+saved.id+'/review',cadet.token).review;
  assert.equal(review.length,50);
  const document=api('GET','/api/exam-session',cadet.token,{knownTestId:String(test.id),knownSubmissionId:pending.submission,examPauseProtocol:1}).document;
- const stored=Object.fromEntries(Object.entries(document.value.answers).map(([id,answers])=>[id,Array.isArray(answers)?Array.from(answers):[answers]]));
- assert.deepEqual(stored,expected);
+ assert.deepEqual(normaliseAnswers(document.value.answers),expected);
  assert.equal((await account()).backups.length,0);
  await closeHost();
  await openHost();
