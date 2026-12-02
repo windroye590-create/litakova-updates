@@ -16,8 +16,8 @@ const PUBLIC_SYNC_RETRY = 'LK_PUBLIC_SYNC_RETRY_V1';
 const PUBLIC_SYNC_DELAY_MS = 30000;
 const REVIEW_LEASE_MS = 120000;
 const REVIEW_LEASE_PREFIX = 'LK_REVIEW_SESSION_V1_';
-const LATEST_APP_VERSION_CODE = 190;
-const LATEST_APP_VERSION_NAME = '1.2.66';
+const LATEST_APP_VERSION_CODE = 191;
+const LATEST_APP_VERSION_NAME = '1.2.67';
 const APP_DOWNLOAD_URL_PROPERTY = 'PC_DOWNLOAD_URL';
 const ROLE_INSTRUCTOR = 'instructor';
 const ROLE_CADET = 'cadet';
@@ -141,7 +141,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-c38ec049c7fd1368',
+    serverBuild: 'pc-api26-a875eecdbdb7059a',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
