@@ -17,12 +17,12 @@ let parsing=0;const parse=context.parseQuestions_;
 context.parseQuestions_=function(...args){parsing++;return parse.apply(this,args);};
 function wire(owner,method,path,body){const raw=context.doPost({postData:{contents:JSON.stringify(C.payload(method,path,owner.token,body))}}).text;const reply=JSON.parse(raw);if(!reply.ok)throw Object.assign(Error(reply.error),{code:reply.code});return {reply,bytes:Buffer.byteLength(raw)};}
 function pc(owner=person(),initial={},device='compact-device-'+owner.user.id){
- let session={token:owner.token,user:owner.user},hook=null,legacy=false,failDisk=false,clock=10000,saves=0,disk=clone(initial);
+ let session={token:owner.token,user:owner.user},hook=null,staleSave=null,legacy=false,failDisk=false,clock=10000,saves=0,disk=clone(initial);
  const a={run:null,...clone(initial)},calls=[],completions=[];
  const controller=createExamSession({session:()=>session,account:()=>a,deviceId:()=>device,now:()=>clock,
   persist:async()=>{saves++;if(failDisk)throw Error('Synthetic local storage failure');disk=clone(a);},completed:async value=>completions.push(clone(value)),pause:async()=>{},
-  rpc:async(method,path,body)=>{const durableRequestId=disk.examRequest?.requestId,sent=clone(body);if(legacy)delete sent.examSyncProtocol;const before=parsing,result=wire(owner,method,path,sent),call={method,path,body:clone(body),reply:clone(result.reply),bytes:result.bytes,questionParses:parsing-before,durableRequestId};calls.push(call);return hook?hook(call):clone(result.reply);}});
- return {owner,a,device,controller,calls,completions,saves:()=>saves,disk:()=>disk,failDisk:value=>failDisk=value,hook:value=>hook=value,legacy:()=>legacy=true,advance:ms=>{clock+=ms;serverTime+=ms;},switch:()=>session={token:'other-session',user:{id:'other-owner',role:'cadet'}}};
+  rpc:async(method,path,body)=>{const durableRequestId=disk.examRequest?.requestId,sent=clone(body);if(legacy)delete sent.examSyncProtocol;const before=parsing,result=staleSave&&path.endsWith('/save')?{reply:staleSave,bytes:0}:wire(owner,method,path,sent),call={method,path,body:clone(body),reply:clone(result.reply),bytes:result.bytes,questionParses:parsing-before,durableRequestId};calls.push(call);return hook?hook(call):clone(result.reply);}});
+ return {owner,a,device,controller,calls,completions,saves:()=>saves,disk:()=>disk,failDisk:value=>failDisk=value,hook:value=>hook=value,lostBeforeWrite:value=>staleSave=value,legacy:()=>legacy=true,advance:ms=>{clock+=ms;serverTime+=ms;},switch:()=>session={token:'other-session',user:{id:'other-owner',role:'cadet'}}};
 }
 function answerAll(p,test){const byId=new Map(test.questions.map(q=>[String(q.id),q]));p.a.run.answers=Object.fromEntries(p.a.run.test.questions.map(q=>{const original=byId.get(String(q.id));return [String(q.id),q.type==='written'?'Точний текст\nписьмової відповіді':C.choiceValue(q,original.answers.filter(a=>a.isCorrect).map(a=>String(a.id)))];}));p.a.run.index=test.questions.length-1;}
 const small=makeTest(50),large=makeTest(200);
@@ -54,6 +54,45 @@ if(!benchmark){
  });
  await check('Incomplete compact state cannot acknowledge a save without a complete fallback',async()=>{
   const p=pc();await p.controller.start(small.id);answerAll(p,small);let first=true;p.hook(call=>{const r=clone(call.reply);if(first&&r.document.questionsOmitted){first=false;delete r.document.value.answers;}return r;});await p.controller.sync();assert.equal(p.calls.filter(c=>c.path.endsWith('/save')).length,2);assert.equal(p.calls.at(-1).reply.document.questionsOmitted,undefined);assert.equal(p.a.run.revision,2);assert.equal(p.a.examRequest,undefined);
+ });
+ await check('A stale full save reply cannot acknowledge an uncommitted checkpoint',async()=>{
+  const p=pc();p.legacy();await p.controller.start(small.id);answerAll(p,small);
+  const earlier=wire(p.owner,'GET','/api/exam-session',{}).reply;
+  p.lostBeforeWrite(earlier);
+  await assert.rejects(()=>p.controller.sync(),x=>x.code==='BAD_EXAM_RESPONSE');
+  const pending=clone(p.disk().examRequest);
+  assert.ok(pending?.requestId);assert.equal(p.controller.status().pending,true);
+  assert.equal(wire(p.owner,'GET','/api/exam-session',{}).reply.document.revision,1);
+  p.lostBeforeWrite(null);await p.controller.sync();
+  const saves=p.calls.filter(c=>c.path.endsWith('/save'));
+  assert.ok(saves.every(c=>c.body.requestId===pending.requestId));
+  assert.equal(wire(p.owner,'GET','/api/exam-session',{}).reply.document.revision,2);
+  assert.equal(p.a.examRequest,undefined);
+ });
+ await check('A compact save with the correct identity and altered answers is never acknowledged',async()=>{
+  const p=pc();await p.controller.start(small.id);answerAll(p,small);
+  p.hook(call=>{const reply=clone(call.reply);if(call.path.endsWith('/save'))reply.document.value.answers={};return reply;});
+  await assert.rejects(()=>p.controller.sync(),x=>x.code==='BAD_EXAM_RESPONSE');
+  const pending=clone(p.a.examRequest);
+  assert.equal(p.disk().examRequest.requestId,pending.requestId);
+  assert.equal(p.controller.status().pending,true);
+  p.hook(null);await p.controller.sync();
+  assert.equal(p.a.examRequest,undefined);
+  assert.equal(wire(p.owner,'GET','/api/exam-session',{}).reply.document.revision,2);
+ });
+ await check('A lost save reply is reconciled even when the cadet reverts to the last confirmed answer',async()=>{
+  const p=pc();await p.controller.start(small.id);const q=p.a.run.test.questions[0];
+  p.a.run.answers[q.id]='0';await p.controller.sync();
+  p.a.run.answers[q.id]=String(q.answers[0].id);
+  p.hook(call=>{if(call.path.endsWith('/save'))throw Object.assign(Error('Lost acknowledgement'),{code:'NETWORK'});return clone(call.reply);});
+  await assert.rejects(()=>p.controller.sync(),x=>x.code==='NETWORK');
+  const pending=p.a.examRequest.requestId;
+  p.a.run.answers[q.id]='0';assert.equal(p.controller.status().pending,true);
+  p.hook(null);await p.controller.sync();
+  assert.equal(p.a.examRequest,undefined);
+  const saves=p.calls.filter(c=>c.path.endsWith('/save'));
+  assert.equal(saves.filter(c=>c.body.requestId===pending).length,2);
+  assert.equal(wire(p.owner,'GET','/api/exam-session',{}).reply.document.value.answers[q.id],'0');
  });
  await check('Wrong revision, device, fence or attempt identity fall back to a complete response',async()=>{
   const p=pc();await p.controller.start(small.id);await p.controller.discover();const hint=clone(p.calls.at(-1).body);

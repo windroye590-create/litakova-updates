@@ -77,6 +77,34 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
     throw Object.assign(Error('Потрібна повна відповідь сервера іспиту.'),{code:'BAD_EXAM_COMPACT'});
   return {...reply,document:{...d,value:{...v,test:view.test}}};
  }
+ function validateCheckpointReply(reply,body,run){
+  const {value,revision,checkpointAccepted}=reply.document;
+  if(reply.completion)return;
+  const sameAttempt=value?.submissionId===body.submissionId&&String(value?.test?.id)===body.testId;
+  // A pause can reject a checkpoint while returning a fresh document.
+  if(checkpointAccepted===false){
+   const pauseChanged=value?.pausedAt||(value?.pauseRevision??0)!==(body.pauseRevision??0);
+   if(sameAttempt&&pauseChanged&&revision>=body.expectedRevision&&value.fence===body.fence&&value.ownerId===body.deviceId)return;
+   throw Object.assign(Error('Сервер не підтвердив стан паузи іспиту.'),{code:'BAD_EXAM_RESPONSE'});
+  }
+  const release=body.action==='release';
+  const expectedOwner=release?'':body.deviceId;
+  const expectedFence=body.fence+(release?1:0);
+  const sent=body.checkpoint;
+  // Deadline processing may have added one finishing revision after the
+  // committed save, even if the result write did not complete.
+  const confirmedRevision=sameAttempt&&(value.status==='active'&&revision===body.expectedRevision+1
+    ||body.action==='save'&&value.status==='finishing'&&revision===body.expectedRevision+2);
+  if(!confirmedRevision
+     ||value.lastRequest!==body.requestId||value.lastDevice!==body.deviceId
+     ||value.ownerId!==expectedOwner||value.fence!==expectedFence
+     ||!value.answers||typeof value.answers!=='object'||Array.isArray(value.answers)
+     ||value.index!==sent.index||!Number.isInteger(value.exitCount)
+     ||value.exitCount<Math.min(sent.exitCount,10000)
+     ||!sameAnswers(run.test,sent.answers,value.answers)){
+   throw Object.assign(Error('Сервер не підтвердив збереження цих відповідей. Запит залишено для повтору.'),{code:'BAD_EXAM_RESPONSE'});
+  }
+ }
  function elapsed(r=account().run){
   if(r?.examProtocol===1){
    if(anchor?.id===r.submissionId&&anchor.token===session()?.token){const estimate=anchor.server+Math.max(0,now()-anchor.local);return Math.max(0,(r.pausedAt?Math.min(estimate,r.pausedAt):estimate)-r.startedAt)/1000;}
@@ -92,7 +120,12 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  }
  function owned(r=account().run){return r?.examProtocol===1&&!r.locked&&r.ownerId===deviceId()&&readyToken===session()?.token;}
  function editable(r=account().run){return owned(r)&&!r.pausedAt&&!r.finishRequested&&!r.releaseRequested;}
- function status(){const r=account().run;return {busy,error,owned:owned(r),paused:!!r?.pausedAt,releasing:!!r?.releaseRequested,pending:r?.examProtocol===1&&(encode(checkpoint(r))!==r.acknowledged||!!r.pausedAt&&r.frozenPauseId!==r.pauseId),ready:readyToken===session()?.token};}
+ function status(){
+  const {run:r,examRequest}=account();
+  const awaitingReply=Boolean(examRequest&&r&&examRequest.submissionId===r.submissionId&&examRequest.fence===r.fence);
+  const pending=r?.examProtocol===1&&(awaitingReply||encode(checkpoint(r))!==r.acknowledged||!!r.pausedAt&&r.frozenPauseId!==r.pauseId);
+  return {busy,error,owned:owned(r),paused:!!r?.pausedAt,releasing:!!r?.releaseRequested,pending,ready:readyToken===session()?.token};
+ }
  async function accept(reply,s,a,replace=false){
   validate(reply,s);if(!current(s))return false;
   const v=reply.document.value,old=a.run;
@@ -102,20 +135,28 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   // was never read and doubled the initial private question-object writes.
   delete a.examAvailable;
   if(reply.completion){
-   if(old?.submissionId===v?.submissionId||!old){
-    if(old){
-     const final=old.finishCheckpoint||checkpoint(old);
-     if((old.finishCheckpoint||encode(checkpoint(old))!==old.acknowledged)&&!sameAnswers(old.test,final.answers,v.answers)){
-      const resultId=String(reply.completion.result.id);
-      a.examBackups=[{reason:'completion-mismatch',resultId,testId:String(old.test.id),submissionId:old.submissionId,...copy(final),acceptedAnswers:copy(v.answers),...backupContext(old.test,final.answers,v.answers)},
-       ...(a.examBackups||[]).filter(b=>b.reason!=='completion-mismatch'||b.resultId!==resultId||b.submissionId!==old.submissionId)].slice(0,5);
-      // The authoritative result cannot prove acceptance of newer local edits.
-      // Persist their separate copy before clearing the durable finish request.
-      await persistLocal();if(!current(s))return false;
-     }
-    }
-    a.run=null;delete a.examRequest;await completed(reply.completion,s,a);
+   if(old&&old.submissionId!==v.submissionId)return false;
+   const result=reply.completion.result;
+   const confirmation={submissionId:v.submissionId,resultId:String(result.id),gradingRevision:result.gradingRevision??0};
+   const prior=a.examCompletion;
+   if(!old&&prior?.submissionId===confirmation.submissionId
+      &&prior.resultId===confirmation.resultId&&prior.gradingRevision===confirmation.gradingRevision){
+    if(localSaved!==localSaves)await persistLocal();
+    return true;
    }
+   if(old){
+    const final=old.finishCheckpoint||checkpoint(old);
+    if((old.finishCheckpoint||encode(checkpoint(old))!==old.acknowledged)&&!sameAnswers(old.test,final.answers,v.answers)){
+     const resultId=confirmation.resultId;
+     a.examBackups=[{reason:'completion-mismatch',resultId,testId:String(old.test.id),submissionId:old.submissionId,...copy(final),acceptedAnswers:copy(v.answers),...backupContext(old.test,final.answers,v.answers)},
+      ...(a.examBackups||[]).filter(b=>b.reason!=='completion-mismatch'||b.resultId!==resultId||b.submissionId!==old.submissionId)].slice(0,5);
+     // The authoritative result cannot prove acceptance of newer local edits.
+     // Persist their separate copy before clearing the durable finish request.
+     await persistLocal();if(!current(s))return false;
+    }
+   }
+   a.run=null;delete a.examRequest;await completed(reply.completion,s,a);
+   a.examCompletion=confirmation;
    anchor=null;await persistLocal();return true;
   }
   if(!v){
@@ -154,6 +195,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   if(!(reply.document.questionsOmitted===true&&reply.document.unchanged===true&&same&&mine&&!replace&&localSaved===localSaves))await persistLocal();return true;
  }
  async function request(path,body,s){
+  const run=account().run;
   const view=compactView(path,body,s);
   const compact=view?{...body,examSyncProtocol:1,knownTestId:String(view.test.id),knownSubmissionId:view.submissionId,
     knownRevision:view.revision,knownFence:view.fence,knownDeviceId:deviceId(),knownPauseRevision:view.pauseRevision}:null;
@@ -166,6 +208,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
     if(reply.completion&&(body.submissionId&&reply.document.value.submissionId!==body.submissionId
       ||body.testId&&String(reply.document.value.test.id)!==String(body.testId)))
      throw Object.assign(Error('Підтвердження сервера належить іншій спробі.'),{code:'BAD_EXAM_STATE'});
+    if(body.action==='save'||body.action==='finish'||body.action==='release')validateCheckpointReply(reply,body,run);
     requestTimes.set(reply,sent);return reply;
    }
    catch(x){
@@ -230,9 +273,9 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   if(action==='save'&&expired(r))action='finish';
   if(action==='finish'){await saveFinishIntent(r);if(!current(s)||account().run!==r)return false;changed();}
   const value=action==='finish'?copy(r.finishCheckpoint):r.pausedAt?copy(r.pauseSnapshot||checkpoint(r)):checkpoint(r),raw=encode(value);
-  if(action==='save'&&!r.pausedAt&&raw===r.acknowledged&&elapsed(r)<(r.deadline-r.startedAt)/1000){await discoverWork();return true;}
   let pending=a.examRequest;
   if(pending&&(pending.submissionId!==r.submissionId||pending.fence!==r.fence)){delete a.examRequest;pending=null;}
+  if(!pending&&action==='save'&&!r.pausedAt&&raw===r.acknowledged&&elapsed(r)<(r.deadline-r.startedAt)/1000){await discoverWork();return true;}
   if(!pending){pending={action,submissionId:r.submissionId,deviceId:deviceId(),fence:r.fence,expectedRevision:r.revision,requestId:action==='finish'?r.finishRequestId:uuid(),checkpoint:value,pauseRevision:r.pauseRevision||0,...(r.pausedAt?{pauseCheckpoint:true}:{})};a.examRequest=pending;await persistLocal();}
   else if(localSaved!==localSaves)await persistLocal();
   const reply=await request('/api/exam-session/'+pending.action,{...pending,testId:String(r.test.id)},s);

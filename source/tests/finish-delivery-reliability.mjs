@@ -161,5 +161,53 @@ for(const fault of ['missing-test-id','coherent-other-test'])await check('Discov
  await assert.rejects(()=>pc.controller.discover(),x=>x.code==='BAD_EXAM_STATE');assert.deepEqual(pc.a.examRequest,pending);assert.equal(pc.a.run.finishRequested,true);assert.equal(pc.completed.length,0);
  pc.rpcHook(null);await pc.controller.discover();assert.equal(pc.a.run,null);assert.equal(pc.completed[0].review[0].text,'Відновлення після втраченого ACK');
 });
+await check('Repeated discovery on a restarted PC does not reapply a confirmed result or rewrite the profile',async()=>{
+ const p=person(),pc=exam(p),t=newExam();await pc.controller.start(t.id);
+ await pc.controller.finish();
+ const writes=pc.saved.length;
+ await pc.controller.discover();
+ assert.equal(pc.completed.length,1);assert.equal(pc.saved.length,writes);
+ const restored=exam(p,pc.disk());
+ await restored.controller.discover();await restored.controller.discover();
+ assert.equal(restored.completed.length,0);assert.equal(restored.saved.length,0);
+ const trainingRun={test:{id:training.id,mode:'training'},submissionId:'new-local-training',answers:{text:'Поточне тренування'}};
+ restored.a.run=clone(trainingRun);await restored.controller.discover();
+ assert.deepEqual(restored.a.run,trainingRun);assert.equal(restored.completed.length,0);assert.equal(restored.saved.length,0);
+});
+await check('A failed local completion write can still be persisted on an identical discovery reply',async()=>{
+ const p=person(),pc=exam(p),t=newExam();await pc.controller.start(t.id);
+ pc.diskHook(snapshot=>{if(!snapshot.run)throw Error('Synthetic write failure after completion');});
+ await assert.rejects(()=>pc.controller.finish(),x=>x.localSave===true);
+ assert.equal(pc.completed.length,1);assert.ok(pc.disk().run);
+ pc.diskHook(null);await pc.controller.discover();
+ assert.equal(pc.disk().run,null);assert.equal(pc.completed.length,1);
+ assert.equal(pc.disk().examRequest,undefined);
+});
+await check('A committed autosave can be reconciled after deadline processing was interrupted',async()=>{
+ const p=person(),pc=exam(p),t=newExam(),q=t.questions[0];await pc.controller.start(t.id);
+ pc.a.run.answers[q.id]='Відповідь з останнього підтвердженого сервером збереження';
+ pc.rpcHook((m,path,body,token)=>{
+  api(m,path,token,body);
+  if(path.endsWith('/save'))throw Object.assign(Error('Lost checkpoint reply'),{code:'NETWORK'});
+ });
+ await assert.rejects(()=>pc.controller.sync(),x=>x.code==='NETWORK');
+ const pending=clone(pc.a.examRequest),serverTime=pc.a.run.deadline+1000;
+ const sheet=model.context.sheet_('results'),append=sheet.appendRow,originalDate=model.context.Date;
+ model.context.Date=class extends Date{
+  constructor(...args){super(...(args.length?args:[serverTime]));}
+  static now(){return serverTime;}
+ };
+ try{
+  sheet.appendRow=()=>{throw Error('Synthetic result write failure');};
+  assert.throws(()=>api('POST','/api/exam-session/start',p.token,{
+   testId:t.id,deviceId:pending.deviceId,requestId:crypto.randomUUID(),examPauseProtocol:1
+  }),x=>x.code==='SERVER_ERROR');
+  sheet.appendRow=append;
+  pc.rpcHook(null);await pc.controller.finish();
+  assert.equal(pc.a.run,null);assert.equal(pc.a.examRequest,undefined);
+  assert.equal(pc.completed[0].review[0].text,pc.sent.find(c=>c.path.endsWith('/save')).body.checkpoint.answers[q.id]);
+  assert.equal(api('GET','/api/my-results',p.token).results.filter(r=>r.testId===t.id).length,1);
+ }finally{sheet.appendRow=append;model.context.Date=originalDate;}
+});
 const result=finish({productionRequests:0});
 fs.writeFileSync(new URL('../verification/finish-delivery-reliability.json',import.meta.url),JSON.stringify(result,null,2)+'\n');
