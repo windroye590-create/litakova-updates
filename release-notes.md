@@ -1,4 +1,4 @@
-# Літакова Комісія 1.2.65 / 189
+# Літакова Комісія 1.2.66 / 190
 
 Надійніше збереження відповідей під час іспиту.
 
@@ -8,4 +8,4 @@
 
 На тестовому стенді 10 курсантів одночасно здали іспит на 50 питань зі змодельованими збоями зв’язку та перезапусками. Усі 10 робіт збережено, усі 500 відповідей звірено.
 
-[Вихідний код](https://github.com/windroye590-create/litakova-updates/blob/main/release-staging/v1.2.65/Litakova-Komisiia-PC-1.2.65-source.zip)
+[Вихідний код](https://github.com/windroye590-create/litakova-updates/blob/main/release-staging/v1.2.66/Litakova-Komisiia-PC-1.2.66-source.zip)
