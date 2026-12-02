@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from verify_live_google_load import PHASES, verdict
+from verify_live_google_load import CLASSROOM_PHASES, PHASES, verdict
 
 
 def complete_report():
@@ -32,6 +32,20 @@ class LiveGoogleVerdictTest(unittest.TestCase):
         report['phases'][3]['succeeded'] = 26
         report['phases'][3]['outcomes'][0]['ok'] = False
         self.assertIn('phase_incomplete:training-checkpoint-1', verdict(report)['failures'])
+
+    def test_classroom_requires_all_ten_fifty_question_exams(self):
+        report = complete_report()
+        report.update(scenario='exam-10x50', examQuestions=50, clients=10, authenticated=10)
+        report['phases'] = [{'name': name, 'clients': 10, 'succeeded': 10,
+                             'outcomes': [{'client': i, 'ok': True} for i in range(10)]}
+                            for name in CLASSROOM_PHASES]
+        report['results'].update(target=10, acknowledged=10, authoritative=10, publicRows=10)
+        self.assertEqual(verdict(report)['status'], 'passed')
+        report['examQuestions'] = 49
+        self.assertIn('invalid_client_count', verdict(report)['failures'])
+        report['examQuestions'] = 50
+        report['results']['publicRows'] = 9
+        self.assertIn('result_count_mismatch:publicRows', verdict(report)['failures'])
 
     def test_duplicate_client_outcomes_cannot_pass(self):
         report = complete_report()

@@ -9,11 +9,19 @@ PHASES = (
     'exam-start-200', 'exam-checkpoint-1', 'exam-checkpoint-2', 'exam-finish-200',
 )
 
+CLASSROOM_PHASES = (
+    'login', 'workspace', 'exam-start-50', 'exam-checkpoint-1',
+    'exam-checkpoint-2', 'exam-finish-50',
+)
+
 
 def verdict(report):
     failures = []
     clients = report.get('clients')
-    valid_clients = type(clients) is int and 20 <= clients <= 27
+    classroom = report.get('scenario') == 'exam-10x50'
+    valid_clients = type(clients) is int and (
+        clients == 10 and report.get('examQuestions') == 50 if classroom else 20 <= clients <= 27
+    )
     if not valid_clients:
         failures.append('invalid_client_count')
     if report.get('status') != 'completed' or report.get('runError') is not None:
@@ -25,7 +33,7 @@ def verdict(report):
     if not valid_clients or report.get('authenticated') != clients:
         failures.append('authentication_incomplete')
     phases = report.get('phases', [])
-    for name in PHASES:
+    for name in CLASSROOM_PHASES if classroom else PHASES:
         matches = [item for item in phases if item.get('name') == name]
         if len(matches) != 1:
             failures.append('missing_or_duplicate_phase:' + name)
@@ -38,7 +46,7 @@ def verdict(report):
                 or {outcome.get('client') for outcome in outcomes} != set(range(clients))):
             failures.append('phase_incomplete:' + name)
     results = report.get('results', {})
-    target = clients * 2 if valid_clients else None
+    target = clients * (1 if classroom else 2) if valid_clients else None
     for field in ['target', 'acknowledged', 'authoritative', 'publicRows']:
         if not valid_clients or results.get(field) != target:
             failures.append('result_count_mismatch:' + field)

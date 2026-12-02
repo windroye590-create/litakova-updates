@@ -102,7 +102,7 @@ def production_unchanged(client, state):
     require(content_hash(head)==state['originalHeadSHA256'],'Production project HEAD changed')
 
 def setup(path, report_path, count, candidate=False):
-    require(20<=count<=27,'Only 20–27 test clients are supported')
+    require(count == 10 or 20 <= count <= 27, 'Only 10 or 20–27 test clients are supported')
     settings=config();client=Google(os.environ.get('GAS_CREDENTIALS',''));drive=Drive(client)
     base,deployment,version,head,deployed,info=inspect(client,settings)
     require(content_hash(head)==content_hash(deployed),'Project contains unpublished edits; test setup stopped')

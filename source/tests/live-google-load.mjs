@@ -18,7 +18,8 @@ assert.notEqual(state.testDeploymentId, production.deploymentId);
 assert.notEqual(state.webAppUrl, production.webAppUrl);
 assert.equal(state.scriptId, production.scriptId);
 assert.ok(Object.values(state.createdBooks).every(id => id !== production.spreadsheetId));
-assert.ok(state.headRestored && state.clients >= 20 && state.clients <= 27);
+const classroom10 = state.clients === 10, examSize = classroom10 ? 50 : 200;
+assert.ok(state.headRestored && (classroom10 || state.clients >= 20 && state.clients <= 27));
 await fs.mkdir(out, {recursive: true});
 const scratch = path.dirname(statePath), calls = [], phases = [], clients = [], cacheKeys = new Set(state.initialCacheKeys || []);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -133,41 +134,45 @@ try {
     await rpc('POST', '/api/register', {fullName: 'Синтетичний Курсант ' + index, username, groupId: group.id, ...await C.credential(password)});
     clients.push({index, username, account: {pending: [], results: [], run: null}, device: randomUUID()});
   }
-  const questions = n => Array.from({length: n}, (_, i) => i >= n - 2 ? {type: 'written', text: 'Синтетичне письмове питання ' + i, maxPoints: 3, rubric: 'Синтетичний критерій'} :
+  const questions = n => Array.from({length: n}, (_, i) => !classroom10 && i >= n - 2 ? {type: 'written', text: 'Синтетичне письмове питання ' + i, maxPoints: 3, rubric: 'Синтетичний критерій'} :
     {text: 'Синтетичне питання ' + i, answers: Array.from({length: 4}, (_, j) => ({text: 'Синтетичний варіант ' + j, isCorrect: j === 0 || i % 3 === 0 && j === 2}))});
   const tests = [];
-  for (const [mode, count] of [['training', 50], ['exam', 200]]) {
+  const specifications = classroom10 ? [['exam', examSize]] : [['training', 50], ['exam', examSize]];
+  for (const [mode, count] of specifications) {
     const test = (await rpc('POST', '/api/instructor/tests', {title: 'Контроль Google ' + mode, mode, durationMinutes: 30, published: true, accessProtocol: 1, questions: questions(count)}, teacher.token)).test;
     await rpc('POST', '/api/instructor/tests/' + test.id + '/access', {expectedRevision: 1, scope: 'all', open: true}, teacher.token); tests.push(test);
   }
   await stage('login', async client => {client.session = await C.signIn(client.username, password, group.name, (endpoint, body) => rpc('POST', endpoint, body, '', client.index)); await localSave(client);}, clients);
   await stage('workspace', client => retry(() => rpc('GET', '/api/workspace', {}, client.session.token, client.index)));
-  const training = tests[0], exam = tests[1];
-  await stage('training-start-50', async client => {
-    const submissionId = 'pc-' + randomUUID();
-    const reply = await retry(() => rpc('POST', '/api/tests/' + training.id + '/start', {submissionId}, client.session.token, client.index));
-    client.account.run = {test: reply.test, submissionId, startPermit: reply.startPermit, userId: String(client.session.user.id), answers: {}, index: 0, lastElapsed: 0}; client.trainingRevision = 0; await localSave(client);
-  });
-  for (let checkpoint = 1; checkpoint <= 2; checkpoint++) {
-    await stage('training-checkpoint-' + checkpoint, async client => {
-      const run = client.account.run; if (!run) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
-      run.answers = select(training, client.index, checkpoint === 1); run.index = checkpoint === 1 ? 24 : 49; run.lastElapsed = checkpoint * 10;
-      const body = {key: 'training', expectedRevision: client.trainingRevision, requestId: randomUUID(), value: clone(run)}; await localSave(client);
-      const reply = await retry(() => rpc('POST', '/api/account-state/document', body, client.session.token, client.index)); client.trainingRevision = reply.document.revision;
+  const exam = tests.at(-1);
+  if (!classroom10) {
+    const training = tests[0];
+    await stage('training-start-50', async client => {
+      const submissionId = 'pc-' + randomUUID();
+      const reply = await retry(() => rpc('POST', '/api/tests/' + training.id + '/start', {submissionId}, client.session.token, client.index));
+      client.account.run = {test: reply.test, submissionId, startPermit: reply.startPermit, userId: String(client.session.user.id), answers: {}, index: 0, lastElapsed: 0}; client.trainingRevision = 0; await localSave(client);
     });
+    for (let checkpoint = 1; checkpoint <= 2; checkpoint++) {
+      await stage('training-checkpoint-' + checkpoint, async client => {
+        const run = client.account.run; if (!run) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
+        run.answers = select(training, client.index, checkpoint === 1); run.index = checkpoint === 1 ? 24 : 49; run.lastElapsed = checkpoint * 10;
+        const body = {key: 'training', expectedRevision: client.trainingRevision, requestId: randomUUID(), value: clone(run)}; await localSave(client);
+        const reply = await retry(() => rpc('POST', '/api/account-state/document', body, client.session.token, client.index)); client.trainingRevision = reply.document.revision;
+      });
+    }
+    startTeacherPoll();
+    await stage('training-finish-50', async client => {
+      const run = client.account.run; if (!run) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
+      const answers = select(training, client.index), body = {testId: training.id, submissionId: run.submissionId, startPermit: run.startPermit, writtenProtocol: 1, choiceProtocol: 2, durationSeconds: 30,
+        answers: training.questions.map(q => q.type === 'written' ? {questionId: q.id, text: answers[q.id]} : {questionId: q.id, answerIds: answers[q.id]})};
+      const item = {body}; client.account.pending.push(item); await localSave(client);
+      const reply = await retry(() => rpc('POST', '/api/results', body, client.session.token, client.index)); C.validateResult(reply.result, client.session.user.id, training.id);
+      expected.push({id: String(reply.result.id), userId: String(client.session.user.id), test: training, answers}); client.account.results.push(reply.result); client.account.pending = []; client.account.run = null; await localSave(client);
+    });
+    await stopTeacherPoll();
+    await stage('workspace-after-training', client => retry(() => rpc('GET', '/api/workspace', {}, client.session.token, client.index)));
   }
-  startTeacherPoll();
-  await stage('training-finish-50', async client => {
-    const run = client.account.run; if (!run) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
-    const answers = select(training, client.index), body = {testId: training.id, submissionId: run.submissionId, startPermit: run.startPermit, writtenProtocol: 1, choiceProtocol: 2, durationSeconds: 30,
-      answers: training.questions.map(q => q.type === 'written' ? {questionId: q.id, text: answers[q.id]} : {questionId: q.id, answerIds: answers[q.id]})};
-    const item = {body}; client.account.pending.push(item); await localSave(client);
-    const reply = await retry(() => rpc('POST', '/api/results', body, client.session.token, client.index)); C.validateResult(reply.result, client.session.user.id, training.id);
-    expected.push({id: String(reply.result.id), userId: String(client.session.user.id), test: training, answers}); client.account.results.push(reply.result); client.account.pending = []; client.account.run = null; await localSave(client);
-  });
-  await stopTeacherPoll();
-  await stage('workspace-after-training', client => retry(() => rpc('GET', '/api/workspace', {}, client.session.token, client.index)));
-  await stage('exam-start-200', async client => {
+  await stage('exam-start-' + examSize, async client => {
     client.account.run = null;
     client.exam = createExamSession({session: () => client.session, account: () => client.account, deviceId: () => client.device,
       rpc: (method, endpoint, body, token) => rpc(method, endpoint, body, token, client.index), persist: () => localSave(client), now: () => performance.now(),
@@ -177,13 +182,13 @@ try {
   for (let checkpoint = 1; checkpoint <= 2; checkpoint++) {
     await stage('exam-checkpoint-' + checkpoint, async client => {
       if (client.account.run?.examProtocol !== 1) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
-      client.account.run.answers = select(exam, client.index, checkpoint === 1); client.account.run.index = checkpoint === 1 ? 99 : 199; await localSave(client);
+      client.account.run.answers = select(exam, client.index, checkpoint === 1); client.account.run.index = checkpoint === 1 ? Math.ceil(examSize / 2) - 1 : examSize - 1; await localSave(client);
       await retry(() => client.exam.sync(), 240000, true);
       if(checkpoint===2)await retry(()=>client.exam.discover(),240000,true);
     });
   }
   startTeacherPoll();
-  await stage('exam-finish-200', async client => {
+  await stage('exam-finish-' + examSize, async client => {
     if (!client.exam || client.account.run?.examProtocol !== 1) throw Object.assign(Error('NO_START'), {code: 'NO_START'});
     client.account.run.answers = select(exam, client.index); await localSave(client);
     await retry(() => client.exam.finish(), 240000, true);
@@ -224,12 +229,12 @@ finally {
       lockWaitMs: percentiles(rows.map(row => row.lockWaitMilliseconds)), lockHeldMs: percentiles(rows.map(row => row.lockHeldMilliseconds))};
   }
   const report = {status: runError ? 'test_error' : 'completed', runError, actualGoogleServer: true, isolatedSyntheticData: true, productionDataWrites: 0,
-    sharedGoogleAccountAndScriptLock: true, sourceVersion: C.APP_VERSION, clients: state.clients, authenticated: clients.filter(c => c.session).length,
+    sharedGoogleAccountAndScriptLock: true, scenario: classroom10 ? 'exam-10x50' : 'training-50-and-exam-200', examQuestions: examSize, sourceVersion: C.APP_VERSION, clients: state.clients, authenticated: clients.filter(c => c.session).length,
     testedCandidate:state.testedCandidate===true,credentialStorage,
     seconds: Math.round((Date.now() - started) / 1000), peakActiveHTTP: peakActive, phases, summaries, publication,
     findings: {busyResponses: calls.filter(row => row.code === 'BUSY').length, googleQuotaResponses: calls.filter(row => row.category === 'GOOGLE_QUOTA_OR_CONCURRENCY').length,
       timeouts: calls.filter(row => row.code === 'TIMEOUT').length,signingKeyFingerprints:new Set(calls.map(row=>row.signingKeyFingerprint).filter(Boolean)).size, phaseFailures: phases.reduce((n, p) => n + p.clients - p.succeeded, 0)},
-    results: {target: state.clients * 2, acknowledged: expected.length, authoritative: finalSnapshot?.privateRows.length ?? null, publicRows: finalSnapshot?.publicResultIds.length ?? null,
+    results: {target: state.clients * (classroom10 ? 1 : 2), acknowledged: expected.length, authoritative: finalSnapshot?.privateRows.length ?? null, publicRows: finalSnapshot?.publicResultIds.length ?? null,
       answersVerifiedForAcknowledgedResults: !runError && !!finalSnapshot, pendingOnClients: clients.reduce((n, c) => n + c.account.pending.length + Number(!!c.account.run?.finishRequested), 0)}};
   await fs.writeFile(path.join(out, 'summary.json'), JSON.stringify(report, null, 2) + '\n'); console.log(JSON.stringify({status: report.status, findings: report.findings, results: report.results}));
   if (runError) process.exitCode = 1;

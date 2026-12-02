@@ -5,7 +5,7 @@ on:
       clients:
         description: Кількість одночасних тестових клієнтів
         type: choice
-        options: ['20', '27']
+        options: ['10', '20', '27']
         default: '27'
       no_active_class:
         description: Підтверджено відсутність активного заняття
