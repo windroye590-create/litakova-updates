@@ -16,8 +16,8 @@ const PUBLIC_SYNC_RETRY = 'LK_PUBLIC_SYNC_RETRY_V1';
 const PUBLIC_SYNC_DELAY_MS = 30000;
 const REVIEW_LEASE_MS = 120000;
 const REVIEW_LEASE_PREFIX = 'LK_REVIEW_SESSION_V1_';
-const LATEST_APP_VERSION_CODE = 191;
-const LATEST_APP_VERSION_NAME = '1.2.67';
+const LATEST_APP_VERSION_CODE = 192;
+const LATEST_APP_VERSION_NAME = '1.2.68';
 const APP_DOWNLOAD_URL_PROPERTY = 'PC_DOWNLOAD_URL';
 const ROLE_INSTRUCTOR = 'instructor';
 const ROLE_CADET = 'cadet';
@@ -141,7 +141,7 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-a875eecdbdb7059a',
+    serverBuild: 'pc-api26-cbaf590ce468fc4e',
     resultDeletion: true,
     deletedAttemptRetakes: true,
     singleAttempt: true,
@@ -220,6 +220,9 @@ function setAppDownloadUrl(url, versionCode, versionName) {
 }
 
 function doPost(e) {
+  // Authentication and the write lock may delay a checkpoint that already
+  // arrived on time. Capture the server's clock before either can wait.
+  var receivedAt = Date.now();
   requestSheetCache_=Object.create(null);
   requestSigningSecret_=null;requestSigningActive_=true;attemptTrafficRequest_=false;attemptTrafficHint_=false;
   responsePresentations_ = [];requestWriteFlushed_ = false;requestCommitFailed_ = false;
@@ -275,7 +278,7 @@ function doPost(e) {
     if (!request || request.action !== 'api') {
       fail_('Ця версія сервера приймає лише захищені API-запити.', 'UNSUPPORTED_CLIENT');
     }
-    var response = routeApi_(request, examIdentity);
+    var response = routeApi_(request, examIdentity, receivedAt);
     if (publicSyncActor_) {
       // A bounded worker runs only after authentication and a successful API
       // operation. It uses the same script lock as result/grade mutations.
@@ -648,7 +651,7 @@ function conditionalWorkspace_(user,body) {
   return out;
 }
 
-function routeApi_(request, examIdentity) {
+function routeApi_(request, examIdentity, receivedAt) {
   var method = String(request.method || 'GET').toUpperCase();
   var path = String(request.path || '');
   var body = request.body && typeof request.body === 'object' ? request.body : {};
@@ -684,7 +687,7 @@ function routeApi_(request, examIdentity) {
   if (method === 'GET' && path === '/api/account-state/document') return pcStateGet_(user, body);
   if (method === 'POST' && path === '/api/account-state/document') return pcStatePut_(user, body);
   if (method === 'GET' && path === '/api/local-storage/key') return localStorageKey_(user);
-  var examResponse = routeExam_(method,path,body,user,request.choiceProtocol);
+  var examResponse = routeExam_(method,path,body,user,request.choiceProtocol,receivedAt);
   if(examResponse!==null)return examResponse;
   var recoveryResponse = routeExamRecovery_(method,path,body,user);
   if(recoveryResponse!==null)return recoveryResponse;
@@ -4711,7 +4714,7 @@ function examFinalize_(user,doc) {
   v.status='completed';
   return examReply_(user,doc,completion);
 }
-function routeExam_(method,path,body,user,choiceProtocol) {
+function routeExam_(method,path,body,user,choiceProtocol,receivedAt) {
   if(path.indexOf('/api/exam-session')!==0)return null;
   requireRole_(user,ROLE_CADET);
   var compact=body.examSyncProtocol===1&&choiceProtocol===2;
@@ -4779,12 +4782,15 @@ function routeExam_(method,path,body,user,choiceProtocol) {
       &&body.pauseRevision===v.pauseRevision&&v.frozenPauseId!==v.pauseId;
     if(!freeze){var pauseReply=examReply_(user,doc);pauseReply.document.checkpointAccepted=false;return pauseReply;}
   }
-  if(v.status==='finishing'||!v.pausedAt&&Date.now()>=v.deadline)return examFinalize_(user,doc);
+  // Save and finish can carry answers already received on time. A handoff
+  // still needs time left at the moment ownership would change.
+  var checkpointAt = path==='/api/exam-session/release' ? Date.now() : receivedAt;
+  if(v.status==='finishing'||!v.pausedAt&&checkpointAt>=v.deadline)return examFinalize_(user,doc);
   if(body.expectedRevision!==doc.revision)fail_('На сервері вже є новіша версія спроби.','REVISION_CONFLICT');
   examCheckpoint_(v,body.checkpoint);v.lastRequest=request;v.lastRequestDigest=requestDigest;v.lastDevice=device;
   if(v.pausedAt)v.frozenPauseId=v.pauseId;
   if(path==='/api/exam-session/release'){v.ownerId='';v.fence++;}
-  if(path==='/api/exam-session/finish'){v.status='finishing';v.finishedAt=Date.now();}
+  if(path==='/api/exam-session/finish'){v.status='finishing';v.finishedAt=checkpointAt;}
   doc=examWrite_(user,doc,v,request,compact&&path==='/api/exam-session/save');
   if(path==='/api/exam-session/finish')return examFinalize_(user,doc);
   return examReply_(user,doc,null,compact&&path==='/api/exam-session/save'?{body:body}:null);
