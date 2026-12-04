@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 import {handleHostWindow} from './fixtures/host-window.mjs';
 process.env.LITAKOVA_SERVER_SOURCE=new URL('../Code.gs',import.meta.url).pathname;
 const {api,context,instructorToken,credential}=await import('./fixtures/server_model.mjs');
-let serverTime=Date.now(),clockOffset=0,badAck='',blockSave=false,badFinish=false,finishReplyGate=null;
+let serverTime=Date.now(),clockOffset=0,badAck='',blockSave=false,badFinish=false,finishReplyGate=null,pauseAtHandoff=false;
 context.Date=class extends Date{constructor(...args){super(...(args.length?args:[serverTime]));}static now(){return serverTime;}};
 const group=api('POST','/api/instructor/groups',instructorToken,{name:'Перевірка паузи — навчальна група'}).group;
 const cadet=api('POST','/api/register','',{username:'pause-browser-cadet',fullName:'Умовний Курсант Перевірочний',groupId:group.id,...credential('Synthetic-browser-password')});
@@ -14,6 +14,7 @@ const teacher={token:instructorToken,user:context.publicUser_(context.requireSes
 const test=api('POST','/api/instructor/tests',instructorToken,{title:'Перевірка паузи іспиту',mode:'exam',durationMinutes:60,published:true,description:'[[LK-RANDOM:N]]',questions:[{text:'Оберіть відповідь',answers:[{text:'Правильний варіант',isCorrect:true},{text:'Інший варіант',isCorrect:false}]},{type:'written',text:'Напишіть пояснення',maxPoints:2,answers:[]}]}).test;
 const late=api('POST','/api/instructor/tests',instructorToken,{title:'Запізніле підтвердження',mode:'exam',durationMinutes:1,published:true,questions:[{type:'written',text:'Остання локальна відповідь',maxPoints:1,answers:[]}]}).test;
 const ack=api('POST','/api/instructor/tests',instructorToken,{title:'Перевірка фінального підтвердження',mode:'exam',durationMinutes:60,published:true,questions:[{type:'written',text:'Безпечний повтор',maxPoints:1,answers:[]}]}).test;
+const handoff=api('POST','/api/instructor/tests',instructorToken,{title:'Перевірка передачі під час паузи',mode:'exam',durationMinutes:60,published:true,questions:[{type:'written',text:'Відповідь перед передачею',maxPoints:1,answers:[]}]}).test;
 const keys={teacher:'pause-ui-teacher',cadet:'pause-ui-cadet'};
 const states=new Map(Object.entries(keys).map(([role,key])=>[key,{version:1,theme:'light',session:role==='teacher'?teacher:cadet,accounts:{},groups:[group]}]));
 const journals=new Map(),calls=[],checks=[],errors=[];
@@ -34,6 +35,10 @@ const server=http.createServer(async(req,res)=>{
   if(route==='/rpc'){
    let raw='';for await(const chunk of req)raw+=chunk;const request=JSON.parse(raw);calls.push(request);
    if(blockSave&&request.path==='/api/exam-session/save'){res.end(JSON.stringify({ok:false,code:'BUSY',error:'Synthetic checkpoint queue'}));return;}
+   if(pauseAtHandoff&&request.path==='/api/exam-session/release'){
+    pauseAtHandoff=false;
+    api('POST','/api/instructor/exam-pauses',instructorToken,{action:'pause',groupId:group.id,expectedRevision:groupState().revision,requestId:crypto.randomUUID()});
+   }
    let reply=JSON.parse(context.doPost({postData:{contents:raw}}).text);
    if(badFinish&&request.path==='/api/exam-session/finish'&&reply.completion){badFinish=false;delete reply.completion.result;}
    else if(finishReplyGate&&request.path==='/api/exam-session/finish'&&reply.completion)await finishReplyGate;
@@ -132,6 +137,23 @@ try{
   const raw=fs.readFileSync(file,'utf8'),copy=JSON.parse(raw);assert.equal(copy.answers[late.questions[0].id],'Остання відповідь, яку сервер не встиг прийняти');assert.equal(copy.resultId,String(result.id));assert.equal(copy.questions[0].text,'Остання локальна відповідь');assert.ok(!raw.includes(cadet.token));assert.ok(!raw.includes(keys.cadet));
   await cadetPage.reload();await cadetPage.locator('.layout').waitFor();await cadetPage.locator('.nav [data-page=results]').click();await cadetPage.locator('[data-action=review-result][data-id="'+result.id+'"]').click();await cadetPage.locator('[data-action=export-exam-backup]').waitFor();
   assert.equal(saved('cadet').examBackups.filter(b=>b.resultId===String(result.id)).length,1);
+ });
+ await check('A pause during handoff preserves the runner and never reports a successful transfer',async()=>{
+  await cadetPage.reload();await cadetPage.locator('.layout').waitFor();
+  await cadetPage.locator('.nav [data-page=tests]').click();
+  await cadetPage.locator('[data-action=start][data-id="'+handoff.id+'"]').click();
+  await cadetPage.locator('#modal button.primary').click();await cadetPage.locator('.runner').waitFor();
+  const answer='Відповідь збережено на першому ПК';
+  await cadetPage.locator('[data-run-written]').fill(answer);
+  const before=api('GET','/api/exam-session',cadet.token,{examPauseProtocol:1}).document.value;
+  serverTime+=1000;clockOffset+=1000;pauseAtHandoff=true;
+  await cadetPage.locator('[data-action=handoff-exam]').click();
+  await cadetPage.locator('#toast').filter({hasText:'Передати його можна після відновлення'}).waitFor();
+  await cadetPage.locator('.exam-pause-panel').waitFor();
+  const paused=api('GET','/api/exam-session',cadet.token,{examPauseProtocol:1}).document.value;
+  assert.equal(paused.ownerId,before.ownerId);assert.equal(paused.fence,before.fence);
+  assert.equal(paused.answers[handoff.questions[0].id],answer);assert.equal(paused.frozenPauseId,paused.pauseId);
+  assert.equal(await cadetPage.locator('[data-run-written]').isDisabled(),true);
  });
  assert.deepEqual(errors,[]);
  const report={status:'passed',passed:checks.length,checks,errors,productionRequests:0,backend:'actual Code.gs on isolated synthetic Sheets',clients:'actual app.js in independent instructor and cadet browsers'};

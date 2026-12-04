@@ -795,10 +795,9 @@ async function syncQueue(force=false){
  try{
   for(const p of [...a.pending]){
    if(S.session?.token!==session.token)break;
-   if(!force&&!C.canRetrySubmission(p))continue;
+   if(!force&&!C.submissionDue(p,Date.now()))continue;
    // Repair queues saved by older versions that marked a local outage permanent.
    if(p.permanent&&C.retryable(p.failureCode)){p.permanent=false;p.nextAt=0;}
-   if(!force&&p.nextAt>Date.now())continue;
    try{let r;try{r=await rpc('POST','/api/results',p.body,session.token);}catch(x){if(x.code!=='EXAM_SESSION_REQUIRED')throw x;r=await rpc('POST','/api/exam-recoveries',p.body,session.token);}
     if(S.session?.token!==session.token)break;
     if(r.examRecoveryProtocol===1&&r.recovery){
@@ -839,7 +838,7 @@ function deliveryTick(){
  const a=account(),r=a.run;
  // Only completed work gets this faster wake-up. Existing request/backoff
  // guards still decide whether to send; idle account/report polling stays slow.
- if(a.pending.some(p=>C.canRetrySubmission(p)&&(!p.nextAt||p.nextAt<=Date.now()))||r?.examProtocol===1&&(r.finishRequested||r.releaseRequested))
+ if(a.pending.some(p=>C.submissionDue(p,Date.now()))||r?.examProtocol===1&&(r.finishRequested||r.releaseRequested))
   return backgroundTick();
 }
 async function backgroundTick(){
@@ -850,13 +849,16 @@ async function backgroundTick(){
  const token=S.session.token;
  const idle=()=>S.session?.token===token&&!working&&!refreshing&&!rpcFlights&&!updateApplying;
  try{
-  // Deliver completed work before account copies, report copies, or polling.
-  if(!instructor()&&account().pending.some(C.canRetrySubmission)){await syncQueue();return;}
   if(!instructor()){
+   const a=account();
+   // An active exam needs its normal pause/checkpoint sync even with older
+   // submissions in the queue. The controller still decides when to poll.
+   if(a.run?.examProtocol!==1&&a.pending.some(p=>C.submissionDue(p,Date.now()))){await syncQueue();return;}
    await examSession.background().catch(()=>{});
    if(!idle())return;
    if(page==='home')render();
-   if(account().run?.examProtocol===1)return;
+   if(a.pending.some(p=>C.submissionDue(p,Date.now()))){await syncQueue();return;}
+   if(a.run?.examProtocol===1)return;
   }
   await accountSync.sync();if(!idle())return;
 
@@ -1085,7 +1087,15 @@ async function clickAction(button){
  else if(act==='start')return start(tid);
  else if(act==='resume')return resumeRun();
  else if(act==='sync-exam'){await examSession.sync();render();return;}
- else if(act==='handoff-exam'){await examSession.release();page='home';render();document.exitFullscreen?.().catch(()=>{});toast('Спробу збережено. Увійдіть у той самий акаунт на іншому ПК.');return;}
+ else if(act==='handoff-exam'){
+  const token=S.session.token,attempt=a.run;if(attempt?.examProtocol!==1)return;
+  const {submissionId,fence}=attempt;
+  await examSession.release();
+  if(S.session?.token!==token||a.run?.submissionId!==submissionId)return;
+  if(a.run.pausedAt){render();toast('Іспит призупинено. Передати його можна після відновлення.');return;}
+  if(a.run.ownerId!==''||a.run.fence!==fence+1){render();toast('Сервер не підтвердив передачу. Спробуйте ще раз.');return;}
+  page='home';render();document.exitFullscreen?.().catch(()=>{});toast('Спробу збережено. Увійдіть у той самий акаунт на іншому ПК.');return;
+ }
  else if(act==='question')return moveQuestion(q);
  else if(act==='prev'||act==='next')return moveQuestion((a.run?.index||0)+(act==='prev'?-1:1));
  else if(act==='unanswered'){const r=a.run;if(!r)return;const n=r.test.questions.length;for(let delta=1;delta<=n;delta++){const i=(r.index+delta)%n;if(!C.answered(r.test.questions[i],r.answers))return moveQuestion(i);}toast('На всі питання вже відповіли.');return;}

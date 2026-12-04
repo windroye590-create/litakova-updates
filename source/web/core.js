@@ -182,6 +182,7 @@ export function enrichReview(rows,test){
 }
 export function retryable(code){return ['NETWORK','LOCAL_HOST_UNAVAILABLE','TIMEOUT','BUSY','STATE_BUSY','HTTP_408','HTTP_429','HTTP_500','HTTP_502','HTTP_503','HTTP_AUTH','SERVER_ERROR','EMPTY','BAD_JSON','BAD_RESULT_RESPONSE','BAD_EXAM_RESPONSE','BAD_API_RESPONSE','RESULT_DELETION_PENDING'].includes(code);}
 export function canRetrySubmission(p){return !p.permanent||retryable(p.failureCode);}
+export function submissionDue(p,now){return canRetrySubmission(p)&&(p.permanent||!(p.nextAt>now));}
 export function retryDelay(n,random=Math.random){const cap=Math.min(10000*2**Math.min(Math.max(n-1,0),5),300000);return Math.round(cap*(.5+random()*.5));}
 // A busy but reachable server needs staggered retries, not minutes of offline
 // backoff. Network outages retain their longer exponential delays.
