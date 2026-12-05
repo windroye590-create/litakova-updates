@@ -152,6 +152,7 @@ function publicTableSyncNotice(){const pending=account().publicTableSync?.state=
 function updatePublicTableSyncUI(){const n=$('#public-table-sync-status');if(n)n.outerHTML=publicTableSyncNotice();}
 const diskWriter=createDurableWriter(async()=>{if(!alive())throw Error('Програму відкрито в іншому вікні.');if(!diskStateLoaded)throw Object.assign(Error('Спочатку потрібно прочитати збережені дані. Повторіть запуск.'),{code:'STORAGE_READ'});const r=typeof secureStorage!=='undefined'?await secureStorage.save(S):await local('/state',S);if(r.ok===false)throw Object.assign(Error(r.error||'Не вдалося зберегти дані на диску.'),{code:r.code});},updateStorageNotice);
 const accountSync=createAccountSync({session:()=>S.session,account,snapshot:accountDocuments,apply:applyAccountDocument,rpc,
+ canSyncAccount:accountSyncAvailable,
  delay:10000,pollInterval:60000+Math.floor(Math.random()*15000),canSync:()=>!working&&!refreshing&&!rpcFlights&&!syncing&&!account().pending.some(C.canRetrySubmission)&&!account().run?.finishRequested&&!account().run?.releaseRequested,
  persist:()=>diskWriter.save(),changed:()=>{updateStorageNotice();if(cloudRenderNeeded&&!accountSync.status().busy){cloudRenderNeeded=false;if(!modal.open&&page!=='runner'&&page!=='result')render();}}});
 const examSession=createExamSession({session:()=>S.session,account,deviceId:()=>S.deviceId??=(crypto.randomUUID()),rpc,now:uptime,persist:()=>diskWriter.save(),
@@ -179,17 +180,26 @@ function unfinishedWork(){const a=account(),cards=[];
  return cards.length?`<section class="panel unfinished-work"><h2>Незавершена робота</h2>${cards.join('')}</section>`:'';
 }
 function restoreWorkPosition(){if(page==='editor'){const n=account().draft?.resumeQuestion||0;document.querySelectorAll('.question')[n]?.scrollIntoView({block:'center'});}else if(page==='grading'&&grading?.draft.resumeQuestion){document.querySelector(`[data-grade="${CSS.escape(grading.draft.resumeQuestion)}"]`)?.scrollIntoView({block:'center'});}}
+function accountSyncAvailable(a){return a.run?.test?.mode!=='exam';}
 function accountDocuments(a){
  if(instructor())return {'test-draft':a.draft??null,...Object.fromEntries(Object.entries(a.gradingDrafts||{}).map(([k,v])=>['grading:'+k,v]))};
- const r=a.run;return {training:r?.test?.mode==='training'?{test:r.test,...(r.startPermit?{startPermit:r.startPermit}:{}),answers:r.answers,index:r.index||0,submissionId:r.submissionId,exitCount:r.exitCount||0,userId:r.userId,lastElapsed:r.lastElapsed||0}:null};
+ const r=a.run;
+ if(r?.test?.mode==='training')return {training:{test:r.test,...(r.startPermit?{startPermit:r.startPermit}:{}),answers:r.answers,index:r.index||0,submissionId:r.submissionId,exitCount:r.exitCount||0,userId:r.userId,lastElapsed:r.lastElapsed||0}};
+ const saved=a.pcSync?.shadow?.training;
+ // The empty runner alone is not a deletion. Keep the account's saved work
+ // unless the result has been confirmed. A local retry is not a receipt.
+ if(!r&&saved?.test?.id&&C.completed(saved.test.id,a.results,[],null,a.deletedTestIds))return {training:null};
+ return {};
 }
 async function applyAccountDocument(key,value,a,options={}){
  if(key==='test-draft'){a.draft=value;cloudRenderNeeded=true;}
  else if(key.startsWith('grading:')){a.gradingDrafts??={};const rid=key.slice(8);if(value===null)delete a.gradingDrafts[rid];else a.gradingDrafts[rid]=value;if(grading&&id(grading.result.id)===rid&&value){grading.draft=value;cloudRenderNeeded=true;}}
- else if(key==='training'&&a.run?.test?.mode!=='exam'){
+ else if(key==='training'){
+  if(a.run?.test?.mode==='exam')return false;
   if(page==='runner'&&a.run&&!options.resolved)return false;
   if(value===null){a.run=null;return;}
-  if(C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds)||!a.tests.some(t=>id(t.id)===id(value.test.id)))return;
+  if(C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds))return;
+  if(!a.tests.some(t=>id(t.id)===id(value.test.id)))throw Object.assign(Error('Оновіть список тестів, щоб відкрити збережене тренування. Відповіді залишаються в акаунті.'),{code:'TRAINING_CATALOG_PENDING'});
   const token=S.session.token,previousRun=a.run,previousSnapshot=JSON.stringify(a.run??null),resultVersion=a.resultWriteVersion||0;
   const unchanged=()=>S.session?.token===token&&a.run===previousRun&&JSON.stringify(a.run??null)===previousSnapshot&&(a.resultWriteVersion||0)===resultVersion&&(options.resolved||page!=='runner'||!a.run)&&!C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds)&&a.tests.some(t=>id(t.id)===id(value.test.id));
   const existing=a.run&&id(a.run.test?.id)===id(value.test.id)&&a.run.submissionId===value.submissionId?a.run.startPermit:null;
@@ -738,7 +748,7 @@ function startFastTest(catalog,session,a){
  const current=()=>S.session?.token===session.token&&account()===a;
  const submissionId='pc-'+crypto.randomUUID();let flight=null;
  confirmAction(catalog.mode==='exam'?'Почати іспит?':'Почати тренування?',`${e(catalog.title)}<br>${catalog.questionCount} питань${catalog.mode==='exam'?', '+catalog.durationMinutes+' хвилин. Переходи до інших вікон фіксуються. Відповіді зберігаються в акаунті. Можна продовжити на іншому ПК; таймер продовжує відлік.':'. Відповіді синхронізуються з акаунтом.'}`,()=>{
-  if(!current())return;if(flight)return flight;
+  if(!current())return;if(flight)return flight;if(a.run)return resumeRun();
   flight=(async()=>{
    if(catalog.mode==='exam')await examSession.start(catalog.id);
    else{
@@ -746,7 +756,7 @@ function startFastTest(catalog,session,a){
     if(!current())return;
     const test=reply.test;
     if(reply.submissionId!==submissionId||id(test?.id)!==id(catalog.id)||test.mode!=='training'||C.isRetakeTest(test)||!Array.isArray(test.questions)||!test.questions.length||test.questions.length>200||test.questions.some(q=>!id(q?.id)||!Array.isArray(q.answers))||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');
-    const now=await getClock();if(!current())return;
+    const now=await getClock();if(!current())return;if(a.run)return resumeRun();
     a.fullTests[id(test.id)]=test;
     a.run={test:C.shuffled(test),startPermit:reply.startPermit,answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(session.user.id)};
     await persist();
@@ -764,12 +774,12 @@ async function start(testId){
  const session=S.session,a=account();if(!session)return;if(C.isRetakeTest(a.tests.find(t=>id(t.id)===id(testId)))||C.isRetakeTest(a.fullTests[id(testId)]))throw Error('Повторне проходження тестів недоступне.');if(a.run)return resumeRun();if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds)||a.examRecoveries?.some(x=>id(x.testId)===id(testId)))throw Error('Цей тест уже пройдено або робота очікує підтвердження.');
  const quick=a.tests.find(t=>id(t.id)===id(testId));
  if(a.capabilities?.fastTestStart===true&&a.capabilities?.multipleChoice&&quick&&['training','exam'].includes(quick.mode)&&Number.isInteger(quick.questionCount)&&quick.questionCount>0&&quick.questionCount<=200)return startFastTest(quick,session,a);
- await refresh();if(S.session?.token!==session.token)return;if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds))throw Error('Цей тест уже пройдено на іншому пристрої.');
+ await refresh();if(S.session?.token!==session.token)return;if(a.run)return resumeRun();if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds))throw Error('Цей тест уже пройдено на іншому пристрої.');
  const catalogTest=a.tests.find(t=>id(t.id)===id(testId));if(catalogTest?.access?.open===false)throw Error('Тест закрито. Дочекайтеся відкриття інструктором.');const test=await fetchTest(testId);if(S.session?.token!==session.token)return;if(C.isRetakeTest(test))throw Error('Повторне проходження тестів недоступне.');if(!test.questions?.length)throw Error('У тесті немає питань.');if(!a.capabilities?.multipleChoice)throw Error('Для вибору до двох відповідей оновіть серверний Code.gs до API 14.');
  confirmAction(test.mode==='exam'?'Почати іспит?':'Почати тренування?',`${e(test.title)}<br>${test.questions.length} питань${test.mode==='exam'?', '+test.durationMinutes+' хвилин. Переходи до інших вікон фіксуються. Відповіді зберігаються в акаунті. Можна продовжити на іншому ПК; таймер продовжує відлік.':'. Відповіді синхронізуються з акаунтом.'}`,async()=>{
-  if(S.session?.token!==session.token)return;
+  if(S.session?.token!==session.token)return;if(a.run)return resumeRun();
   if(test.mode==='exam'){await examSession.start(test.id);return resumeRun();}
-  const submissionId='pc-'+crypto.randomUUID();let confirmed=test,startPermit;if(a.capabilities?.testAccess||test.access?.protocol===1){let reply;try{reply=await rpc('POST','/api/tests/'+encodeURIComponent(test.id)+'/start',{submissionId},session.token);}catch(x){if(x.code==='NETWORK')x.message='Для початку тесту підключіться до інтернету та дочекайтеся відкриття інструктором.';throw x;}if(reply.submissionId!==submissionId||id(reply.test?.id)!==id(test.id)||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');confirmed=reply.test;startPermit=reply.startPermit;}const now=await getClock();if(S.session?.token!==session.token)return;a.run={test:C.shuffled(confirmed),...(startPermit?{startPermit}:{}),answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(user().id)};await persist();page='runner';render();if(test.mode==='exam')document.documentElement.requestFullscreen?.().catch(()=>{});
+  const submissionId='pc-'+crypto.randomUUID();let confirmed=test,startPermit;if(a.capabilities?.testAccess||test.access?.protocol===1){let reply;try{reply=await rpc('POST','/api/tests/'+encodeURIComponent(test.id)+'/start',{submissionId},session.token);}catch(x){if(x.code==='NETWORK')x.message='Для початку тесту підключіться до інтернету та дочекайтеся відкриття інструктором.';throw x;}if(reply.submissionId!==submissionId||id(reply.test?.id)!==id(test.id)||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');confirmed=reply.test;startPermit=reply.startPermit;}const now=await getClock();if(S.session?.token!==session.token)return;if(a.run)return resumeRun();a.run={test:C.shuffled(confirmed),...(startPermit?{startPermit}:{}),answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(user().id)};await persist();page='runner';render();if(test.mode==='exam')document.documentElement.requestFullscreen?.().catch(()=>{});
  },'Почати');
 }
 function tick(){if(!alive()||!user()||page!=='runner')return;const r=account().run;if(!r)return;const elapsed=Math.floor(r.examProtocol===1?examSession.elapsed(r):Math.max(0,(uptime()-r.startedUptime)/1000)),remaining=Math.max(0,(r.examProtocol===1?(r.deadline-r.startedAt)/1000:r.test.durationMinutes*60)-elapsed);if($('#timer')){$('#timer').textContent=time(r.test.mode==='exam'?remaining:elapsed);$('#timer').classList.toggle('bad',r.test.mode==='exam'&&remaining<60);}if($('#timer-label'))$('#timer-label').textContent=r.pausedAt?'Іспит призупинено':r.test.mode==='exam'?'Залишилося часу':'Час проходження';if($('#runner-time-note'))$('#runner-time-note').textContent=r.pausedAt?'Іспит призупинено. Час не спливає.':r.test.mode==='exam'?'Перехід до іншого вікна фіксується. Час іспиту продовжує спливати.':'Відповіді синхронізуються з акаунтом.';r.lastElapsed=elapsed;if(r.test.mode==='exam'&&!r.pausedAt&&remaining===0&&!r.finishRequested&&!r.releaseRequested&&(!r.examProtocol||examSession.owned(r))&&!examSession.status().busy){if(r.examProtocol===1&&!examSession.expired(r)){if($('#timer'))$('#timer').textContent='Уточнюємо час…';examSession.background().catch(()=>{});}else finishRun(false).catch(x=>toast(x.message));}}

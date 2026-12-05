@@ -129,6 +129,8 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  async function accept(reply,s,a,replace=false){
   validate(reply,s);if(!current(s))return false;
   const v=reply.document.value,old=a.run;
+  // A training may have opened while the exam request was in flight.
+  if(old?.test?.mode==='training')return false;
   if(v&&old?.submissionId===v.submissionId&&String(old.test.id)!==String(v.test.id))throw Object.assign(Error('Сервер повернув інший тест для цієї спроби.'),{code:'BAD_EXAM_STATE'});
   readyToken=s.token;
   // The runner already owns the complete attempt. This obsolete second copy
@@ -236,7 +238,9 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
   });flight=task;return task;
  }
  async function discoverWork(){
-  const s=session(),a=account(),r=a.run,reply=await request('/api/exam-session',r?.examProtocol===1?{knownTestId:String(r.test.id),knownSubmissionId:r.submissionId}:{},s);
+  const s=session(),a=account(),r=a.run;
+  if(r?.test?.mode==='training')return false;
+  const reply=await request('/api/exam-session',r?.examProtocol===1?{knownTestId:String(r.test.id),knownSubmissionId:r.submissionId}:{},s);
   if(!current(s))return false;
   const accepted=await accept(reply,s,a);
   if(current(s)&&a.run?.pausedAt&&owned(a.run)&&a.run.frozenPauseId!==a.run.pauseId)return writeWork('save');
@@ -245,20 +249,23 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  function discover(){return serial(discoverWork);}
  function start(testId,legacy=null){return serial(async()=>{
   const s=session(),a=account();
+  if(a.run?.test?.mode==='training')throw Object.assign(Error('Спочатку завершіть відкрите тренування.'),{code:'TRAINING_IN_PROGRESS'});
   const reply=await request('/api/exam-session/start',{testId,deviceId:deviceId(),requestId:uuid(),...(legacy?{legacy:{...checkpoint(legacy),lastElapsed:legacy.lastElapsed||0,submissionId:legacy.submissionId}}:{})},s);
   if(!current(s))return false;
   return accept(reply,s,a,true);
  });}
  function claim(){return serial(async()=>{
-  const s=session(),a=account();await discoverWork();if(!current(s)||!a.run)return false;
+  const s=session(),a=account();await discoverWork();if(!current(s)||a.run?.examProtocol!==1)return false;
   let r=a.run;
   if(owned(r)){
    if(a.examClaim?.requestId===r.claimId){delete a.examClaim;await persistLocal();return true;}
    await writeWork();r=a.run;if(!r)return true;
+   if(r.examProtocol!==1)return false;
   }
   a.examClaim??={submissionId:r.submissionId,deviceId:deviceId(),fence:r.fence,requestId:uuid()};
   if(a.examClaim.submissionId!==r.submissionId||a.examClaim.fence!==r.fence)a.examClaim={submissionId:r.submissionId,deviceId:deviceId(),fence:r.fence,requestId:uuid()};
   await persistLocal();
+  if(!current(s)||a.run!==r)return false;
   const reply=await request('/api/exam-session/claim',a.examClaim,s);
   if(!current(s))return false;
   delete a.examClaim;return accept(reply,s,a,true);
@@ -295,6 +302,7 @@ export function createExamSession({session,account,deviceId,rpc,persist,now,chan
  const sync=()=>serial(async()=>{const r=account().run;if(r?.examProtocol===1&&owned(r))return writeWork();return discoverWork();});
  async function background(){
   const r=account().run;
+  if(r?.test?.mode==='training')return false;
   // Flush recent answers promptly near the fixed server deadline.
   const urgent=r?.examProtocol===1&&!r.pausedAt&&status().pending&&!failures&&(r.deadline-r.startedAt)-elapsed(r)*1000<=30000;
   if(busy||backgroundFlight||now()<nextSyncAt&&!urgent)return false;
