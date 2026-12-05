@@ -39,7 +39,11 @@ export function createRankingCache(limit=3){
 }
 
 export function buildRanking(source,groupName) {
- const resolve=testSeriesResolver(source.tests),results=latestResults(source.results||[],source.tests).filter(r=>r.groupName===groupName);
+ const catalog=source.tests||[];
+ const individualRetakeIds=new Set(catalog.filter(t=>t.individualRetake).map(t=>id(t.id)));
+ const groupTests=catalog.filter(t=>!individualRetakeIds.has(id(t.id)));
+ const ordinaryResults=(source.results||[]).filter(r=>r&&r.individualRetake!==true&&!individualRetakeIds.has(id(r.testId)));
+ const resolve=testSeriesResolver(groupTests),results=latestResults(ordinaryResults,groupTests).filter(r=>r.groupName===groupName);
  const members=new Map();
  for(const u of source.cadets||[])if(u.role==='cadet'&&u.groupName===groupName&&id(u.id)&&!members.has(id(u.id)))
   members.set(id(u.id),{userId:id(u.id),name:nameOf(u),username:u.username||'',historical:false,attempts:new Map()});
@@ -47,7 +51,7 @@ export function buildRanking(source,groupName) {
  for(const r of [...results].sort((a,b)=>newer(b,a)))if(!members.has(id(r.userId)))
   members.set(id(r.userId),{userId:id(r.userId),name:r.userName||'Курсант',username:'',historical:true,attempts:new Map()});
  const tests=new Map();
- for(const t of source.tests||[]) {
+ for(const t of groupTests) {
   const assigned=groupsFrom(t.description);
   if(id(t.id)&&t.published!==false&&!marker(t.description,'RETRY')&&(!assigned.length||assigned.includes(groupName)))
    tests.set(resolve(t.id),{id:resolve(t.id),title:t.title||'Тест'});

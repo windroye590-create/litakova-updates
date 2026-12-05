@@ -16,8 +16,8 @@ const PUBLIC_SYNC_RETRY = 'LK_PUBLIC_SYNC_RETRY_V1';
 const PUBLIC_SYNC_DELAY_MS = 30000;
 const REVIEW_LEASE_MS = 120000;
 const REVIEW_LEASE_PREFIX = 'LK_REVIEW_SESSION_V1_';
-const LATEST_APP_VERSION_CODE = 193;
-const LATEST_APP_VERSION_NAME = '1.2.69';
+const LATEST_APP_VERSION_CODE = 194;
+const LATEST_APP_VERSION_NAME = '1.2.70';
 const APP_DOWNLOAD_URL_PROPERTY = 'PC_DOWNLOAD_URL';
 const ROLE_INSTRUCTOR = 'instructor';
 const ROLE_CADET = 'cadet';
@@ -141,9 +141,10 @@ function doGet() {
     ok: true,
     service: 'Літакова Комісія',
     version: API_VERSION,
-    serverBuild: 'pc-api26-cbaf590ce468fc4e',
+    serverBuild: 'pc-api26-247c977563156c22',
     resultDeletion: true,
     deletedAttemptRetakes: true,
+    individualRetakes: true,
     singleAttempt: true,
     privateLocalStorage: true,
     userNameEditing: true,
@@ -197,6 +198,7 @@ function appInfo_() {
     latestVersionCode: current ? versionCode : LATEST_APP_VERSION_CODE,
     latestVersionName: current ? versionName : LATEST_APP_VERSION_NAME,
     downloadUrl: current ? downloadUrl : '',
+    individualRetakes: true,
     message: 'Доступна нова версія «Літакової Комісії».'
   };
 }
@@ -401,6 +403,7 @@ function changeTestAccess_(actor,id,body) {
   var response=instructorTestAccess_(id),test=response.test,previous=testAccessPolicy_(id);
   if(!Number.isSafeInteger(body.expectedRevision)||body.expectedRevision!==previous.revision)fail_('Інший інструктор уже змінив доступ. Оновіть налаштування тесту.','REVISION_CONFLICT');
   if(typeof body.open!=='boolean'||!['all','group'].includes(body.scope))fail_('Оберіть дію та область доступу.','BAD_REQUEST');
+  if(isRetakeTest_(test)&&(!individualRetake_(test)||body.scope!=='all'))fail_('Перескладання призначене одному курсанту. Доступ групі змінити не можна.','BAD_REQUEST');
   if(body.open&&!test.published)fail_('Спочатку опублікуйте тест.','BAD_TEST');
   var policy={defaultOpen:previous.defaultOpen,groups:copyObject_(previous.groups)};
   if(body.scope==='all'){policy.defaultOpen=body.open;policy.groups={};}
@@ -432,9 +435,9 @@ function startTraining_(user,id,body,choiceProtocol) {
     requireChoiceProtocol_(test,choiceProtocol);
     test=sanitizeTestForCadet_(attachTestAccess_(test,user));
   }else test=getTestForUser_(id,user,1,choiceProtocol);
-  requireSingleAttemptTest_(test);
+  requireSingleAttemptTest_(test,user);
   if(test.mode!=='training')fail_('Іспит потрібно починати через збережену серверну спробу.','EXAM_SESSION_REQUIRED');
-  if(findResultRecord_(user.id,id)||hasDeletedAttempt_(user.id,id)&&!deletedRetakeRequest_)fail_('Цей тест уже пройдено.','ALREADY_COMPLETED');
+  if(findResultRecord_(user.id,id)||hasDeletedAttempt_(user.id,id)&&(!deletedRetakeRequest_||isRetakeTest_(test)))fail_('Цей тест уже пройдено.','ALREADY_COMPLETED');
   if(resume)return {test:test,submissionId:body.submissionId,startPermit:body.startPermit,trainingResumeProtocol:1};
   var permit=signedDocument_({kind:'training-start',v:1,userId:String(user.id),testId:String(id),submissionId:body.submissionId,startedAt:Date.now(),retakeEpoch:deletedRetakeEpoch_(user.id,id,true)});
   return {test:test,submissionId:body.submissionId,startPermit:permit};
@@ -623,14 +626,14 @@ function finishWorkspaceChange_() {
   workspaceMutation_=null;
 }
 function workspaceRevisions_(user,all) {
-  var p=PropertiesService.getScriptProperties(),out={},finger=String(user.id)+':'+user.role+':'+String(user.groupName||'')+':written1:deleted-retakes1:result-series1';
+  var p=PropertiesService.getScriptProperties(),out={},finger=String(user.id)+':'+user.role+':'+String(user.groupName||'')+':written1:deleted-retakes1:result-series1:individual-retakes1';
   ['groups','tests','cadets','results','materials','progress'].forEach(function(k){out[k]=(p.getProperty('LK_REV_'+k)||'0')+':'+finger;});
   out.results+=':'+(user.role===ROLE_INSTRUCTOR?(all?'all':'recent'):'own');return out;
 }
 function conditionalWorkspace_(user,body) {
   var all=body.allResults===true,known=body.known||{},before=workspaceRevisions_(user,all),props=PropertiesService.getScriptProperties();
   var busy=props.getProperty('LK_WORKSPACE_WRITE'),changes={},out={workspaceProtocol:1,user:publicUser_(user),revisions:before,changes:changes,
-    capabilities:{userNameEditing:true,answerCorrections:true,fastTestStart:true,deferredResultStats:true,cadetCriticalPath:true,singleAttempt:true,deletedAttemptRetakes:true,resultDeletion:user.role===ROLE_INSTRUCTOR,privateLocalStorage:true,trainingResume:true,testAccess:true,newIntake:true,reviewPresence:true,chunkedTests:true,examRecovery:true,testDeletion:true,multipleChoice:true,examResume:true,pcAccountSync:true,writtenTests:true,conditionalWorkspace:true,listPerformance:true,materials:true,groupArchive:true,bulkAssignment:true,filteredAnalytics:true,cadetTransfer:true,cadetCard:true,cadetMilitaryProfile:true,formattedReports:true,intakeArchives:true,examPause:true},resultScope:all?'all':'recent',intakeGeneration:props.getProperty('LK_INTAKE_GENERATION')||'0'};
+    capabilities:{userNameEditing:true,answerCorrections:true,fastTestStart:true,deferredResultStats:true,cadetCriticalPath:true,singleAttempt:true,deletedAttemptRetakes:true,individualRetakes:true,resultDeletion:user.role===ROLE_INSTRUCTOR,privateLocalStorage:true,trainingResume:true,testAccess:true,newIntake:true,reviewPresence:true,chunkedTests:true,examRecovery:true,testDeletion:true,multipleChoice:true,examResume:true,pcAccountSync:true,writtenTests:true,conditionalWorkspace:true,listPerformance:true,materials:true,groupArchive:true,bulkAssignment:true,filteredAnalytics:true,cadetTransfer:true,cadetCard:true,cadetMilitaryProfile:true,formattedReports:true,intakeArchives:true,examPause:true},resultScope:all?'all':'recent',intakeGeneration:props.getProperty('LK_INTAKE_GENERATION')||'0'};
   if(user.role===ROLE_INSTRUCTOR)out.intake=intakeStatus_();
   if(known.groups!==before.groups)changes.groups=listGroups_();
   if(known.tests!==before.tests)changes.tests=listTestsForUser_(user);
@@ -792,6 +795,9 @@ function routeApi_(request, examIdentity, receivedAt) {
   if (method === 'POST' && replaceTestMatch) {
     return {test: replaceTest_(decodePart_(replaceTestMatch[1]), user, body)};
   }
+
+  var individualRetakeMatch=path.match(/^\/api\/instructor\/tests\/([^/]+)\/individual-retake$/);
+  if(method==='POST'&&individualRetakeMatch)return issueIndividualRetake_(user,decodePart_(individualRetakeMatch[1]),body);
 
   var retryResultMatch = path.match(/^\/api\/instructor\/results\/([^/]+)\/retry$/);
   if (method === 'POST' && retryResultMatch) {
@@ -1991,7 +1997,7 @@ function deleteBankQuestion_(id, actor) {
 }
 
 function listTestsForUser_(user) {
-  var tests = listTests_(false).filter(function(test){return !isRetakeTest_(test);});
+  var tests = listTests_(false).filter(function(test){return !isRetakeTest_(test)||individualRetake_(test);});
   if (user.role === ROLE_INSTRUCTOR) return tests.filter(function (test) { return !isArchivedTest_(test); }).map(function(test){return attachTestAccess_(test,user);});
   return tests.filter(function (test) {
     return test.published && !isArchivedTest_(test) && visibleTestForUser_(test, user);
@@ -2036,7 +2042,21 @@ function testFromRow_(row, index, includeQuestions) {
     createdAt: iso_(row[8]),
     rowNumber: index == null ? null : index + 2
   };
-  if(row[10])try{var receipt=JSON.parse(String(row[10]));if(receipt&&receipt.v===1&&typeof receipt.replaces==='string'&&receipt.replaces)test.replacesId=receipt.replaces;}catch(ignored){}
+  if(row[10])try{
+    var receipt=JSON.parse(String(row[10]));
+    if(receipt&&Object.prototype.hasOwnProperty.call(receipt,'individualRetake')){
+      // Removing or damaging the visibility marker must not turn a private
+      // copy into an ordinary public test.
+      Object.defineProperty(test,'privateRetakeReceipt',{value:{grant:receipt.individualRetake}});
+      if(receipt.v===1&&validRetakeId_(receipt.owner)&&typeof receipt.request==='string'&&/^[A-Za-z0-9_-]{16,100}$/.test(receipt.request)
+          &&typeof receipt.digest==='string'&&/^[0-9a-f]{64}$/.test(receipt.digest)){
+        test.individualRetake=receipt.individualRetake;
+        if(!individualRetake_(test))delete test.individualRetake;
+      }
+    }else if(receipt&&receipt.v===1&&typeof receipt.replaces==='string'&&receipt.replaces&&!isRetakeTest_(test)){
+      test.replacesId=receipt.replaces;
+    }
+  }catch(ignored){}
   if (includeQuestions) test.questions = questions;
   return test;
 }
@@ -2067,14 +2087,32 @@ function getTestById_(id) {
   return current;
 }
 
-function isRetakeTest_(test) { return String(test && test.description || '').indexOf(RETRY_PREFIX) >= 0; }
-function requireSingleAttemptTest_(test) {
-  if (isRetakeTest_(test)) fail_('Повторне проходження тестів вимкнено. Доступна одна спроба.', 'RETAKES_DISABLED');
+function validRetakeId_(id) {
+  return typeof id==='string'&&/^[1-9][0-9]{0,15}$/.test(id)&&Number.isSafeInteger(Number(id));
+}
+function individualRetake_(test) {
+  var retake=test&&test.individualRetake;
+  if(!retake||typeof retake!=='object'||Array.isArray(retake)||Object.keys(retake).length!==3
+    ||!validRetakeId_(retake.userId)||!validRetakeId_(retake.sourceTestId)||!validRetakeId_(retake.sourceResultId)
+    ||!validRetakeId_(String(test.id))||String(test.id)===retake.sourceTestId)return null;
+  var description=String(test.description||''),start=description.indexOf(RETRY_PREFIX);
+  var marker=RETRY_PREFIX+retake.userId+MARKER_SUFFIX;
+  if(start<0||description.slice(start,start+marker.length)!==marker||description.indexOf(RETRY_PREFIX,start+marker.length)>=0)return null;
+  return retake;
+}
+function isRetakeTest_(test) {
+  return !!(test&&(test.privateRetakeReceipt||test.individualRetake||String(test.description||'').indexOf(RETRY_PREFIX)>=0));
+}
+function requireSingleAttemptTest_(test,user) {
+  if(!isRetakeTest_(test))return;
+  var retake=individualRetake_(test);
+  if(!retake||!user)fail_('Повторне проходження тестів вимкнено. Доступна одна спроба.','RETAKES_DISABLED');
+  if(user.role!==ROLE_INSTRUCTOR&&(user.role!==ROLE_CADET||String(user.id)!==retake.userId))fail_('Це перескладання призначено іншому курсанту.','FORBIDDEN');
 }
 
 function getTestForUser_(id, user, writtenProtocol, choiceProtocol) {
   var test = getTestById_(id);
-  requireSingleAttemptTest_(test);
+  requireSingleAttemptTest_(test,user);
   if (!test || isArchivedTest_(test)) fail_('Тест не знайдено.', 'TEST_NOT_FOUND');
   requireChoiceProtocol_(test,choiceProtocol);
   if (test.questions.some(function(q){return isWritten_(q)||questionPoints_(q)!==1;}) && writtenProtocol !== 1) fail_('Письмові завдання доступні у версії застосунку для ПК.', 'UPDATE_REQUIRED');
@@ -2110,12 +2148,14 @@ function testCreationReplay_(receipt) {
 }
 function createTest_(user, body, skipAudit, replacementReceipt) {
   requireSingleAttemptTest_(body);
-  if(body.retryUserId)fail_('Повторне проходження тестів вимкнено.', 'RETAKES_DISABLED');
+  if(Object.prototype.hasOwnProperty.call(body,'retryUserId')||Object.prototype.hasOwnProperty.call(body,'individualRetake'))fail_('Перескладання потрібно призначити окремою дією.','RETAKES_DISABLED');
   // Commit the creation receipt in the authoritative catalog row itself.
   var receipt=replacementReceipt||(skipAudit===true?null:testCreationRequest_(user,body)),replay=receipt?testCreationReplay_(receipt):null;
   if(replay)return replay;
   var title = cleanRequired_(body.title, 'Укажіть назву тесту.', 180);
   var description = cleanText_(body.description, 4000);
+  var retake=replacementReceipt&&replacementReceipt.individualRetake;
+  if(retake)description=RETRY_PREFIX+retake.userId+MARKER_SUFFIX+'\n'+description;
   validateGroupAssignments_(description);
   var mode = body.mode === 'exam' ? 'exam' : 'training';
   var duration = mode === 'exam' ? clampNumber_(body.durationMinutes, 1, 600, 20) : 0;
@@ -2137,7 +2177,7 @@ function createTest_(user, body, skipAudit, replacementReceipt) {
   var createdAt = new Date();
   // Write the closed gate before publishing the catalog row. A failed write
   // must never expose a newly created test with the legacy default of open.
-  if(body.accessProtocol===1)writeTestAccess_(id,{defaultOpen:false,groups:{}},user,0);
+  if(body.accessProtocol===1||retake)writeTestAccess_(id,{defaultOpen:!!retake,groups:{}},user,0);
   sheet_('tests').appendRow([
     id, safeCellText_(title), safeCellText_(description), mode, duration, passing,
     published, questionStorage, createdAt, questions.length,receipt?JSON.stringify(receipt):''
@@ -2147,11 +2187,60 @@ function createTest_(user, body, skipAudit, replacementReceipt) {
     logAudit_(user, 'TEST_CREATE', 'test', id, title,
       questions.length + ' пит.; ' + (published ? 'опубліковано' : 'чернетка') + '.');
   }
-  return {
+  var created={
     id: id, title: title, description: description, mode: mode,
     durationMinutes: duration, passingPercent: passing, published: published,
     questionCount: questions.length, questions: questions, createdAt: createdAt.toISOString(), createdBy: user.id
   };
+  if(retake)created.individualRetake=copyObject_(retake);
+  return created;
+}
+
+function issueIndividualRetake_(actor,sourceId,body) {
+  requireRole_(actor,ROLE_INSTRUCTOR);
+  var userId=String(body.userId||''),requestId=body.requestId;
+  if(!validRetakeId_(sourceId)||!validRetakeId_(userId)||typeof requestId!=='string'||!/^[A-Za-z0-9_-]{16,100}$/.test(requestId))
+    fail_('Оберіть тест і курсанта для перескладання.','BAD_REQUEST');
+  requireCadetNotDeleting_(userId);
+  var cadet=findUserById_(userId);
+  if(!cadet||cadet.role!==ROLE_CADET||!cadet.active)fail_('Оберіть активного курсанта.','USER_NOT_FOUND');
+  var group=listGroups_().find(function(item){return normalize_(item.name)===normalize_(cadet.groupName);});
+  if(!group||group.archived)fail_('Курсант має належати до активної навчальної групи.','GROUP_NOT_FOUND');
+
+  var receipt={v:1,owner:String(actor.id),request:requestId,digest:sha256Hex_(JSON.stringify(['individual-retake',sourceId,userId]))};
+  function reply(test,existing) {
+    var retake=individualRetake_(test);
+    if(!retake||retake.userId!==userId||retake.sourceTestId!==sourceId)fail_('Не вдалося підтвердити призначення перескладання.','TEST_REQUEST_STATE');
+    delete test.questions;
+    return {individualRetakeProtocol:1,requestId:requestId,test:attachTestAccess_(test,actor),existing:existing};
+  }
+  var replay=testCreationReplay_(receipt);
+  if(replay)return reply(replay,true);
+  var issued=listTests_(false).filter(function(test){
+    var assigned=test.privateRetakeReceipt&&test.privateRetakeReceipt.grant;
+    return assigned&&assigned.userId===userId&&assigned.sourceTestId===sourceId;
+  });
+  if(issued.length>1)fail_('Знайдено кілька призначень перескладання. Зверніться до розробника.','TEST_REQUEST_STATE');
+  if(issued.length)return reply(issued[0],true);
+
+  var source=getTestById_(sourceId);
+  if(!source||isRetakeTest_(source)||(!source.published&&!isArchivedTest_(source)))fail_('Вихідний тест недоступний.','TEST_NOT_FOUND');
+  var result=findResultRecord_(userId,sourceId);
+  if(!result||result.row[PUBLIC_SYNC_COLUMN-1]===RESULT_DELETING||!validRetakeId_(String(result.result.id)))
+    fail_('У курсанта немає збереженого результату цього тесту.','RESULT_NOT_FOUND');
+  receipt.individualRetake={userId:userId,sourceTestId:sourceId,sourceResultId:String(result.result.id)};
+  var suffix=' — перескладання',title=source.title.slice(0,180-suffix.length).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+suffix;
+  var description=removeMarker_(source.description,GROUP_PREFIX).split(ARCHIVE_MARKER).join('')
+    .replace('[[LK-PC-WRITTEN:1]]','').replace('[[LK-PC-MULTICHOICE:1]]','').trim();
+  var test=createTest_(actor,{
+    title:title,description:description,
+    mode:source.mode,durationMinutes:source.durationMinutes,passingPercent:source.passingPercent,published:true,questions:source.questions,
+  },true,receipt);
+  flushRequestWrites_();
+  tryAuxiliaryWrite_('Журнал призначення перескладання',function(){
+    logAudit_(actor,'INDIVIDUAL_RETAKE_CREATE','test',test.id,test.title,'Курсант №'+userId+'; вихідний тест №'+sourceId+'; робота №'+receipt.individualRetake.sourceResultId+'.');
+  });
+  return reply(test,false);
 }
 
 function replaceTest_(id, user, body) {
@@ -2378,7 +2467,7 @@ function submitResult_(user, body, examSource, recoveryApproval) {
   requireAttemptNotDeleted_(user.id,body.testId,body,examSource?body.retakeEpoch:undefined);
   if(!examSource){var attempt=examDocument_(user).value;if(attempt&&String(attempt.test.id)===String(body.testId))fail_('Продовжіть збережену спробу іспиту.','EXAM_SESSION_REQUIRED');}
   var test = examSource || getTestById_(body.testId);
-  requireSingleAttemptTest_(test);
+  requireSingleAttemptTest_(test,user);
   if (!test || (!examSource && (isArchivedTest_(test) || !test.published || !visibleTestForUser_(test, user)))) {
     fail_('Тест не знайдено або він уже недоступний.', 'TEST_NOT_FOUND');
   }
@@ -2416,6 +2505,7 @@ function submitResult_(user, body, examSource, recoveryApproval) {
     choiceTotal: grading.choiceTotal, pendingWritten: grading.pendingWritten, gradingRevision: 0,
     examRecovered: Boolean(recoveryApproval), recoveredBy: recoveryApproval ? recoveryApproval.name : '', recoveredAt: recoveryApproval ? recoveryApproval.at : ''
   };
+  if(individualRetake_(test))result.individualRetake=true;
   requestWriteFlushed_=false;
   sheet_('results').appendRow([
     result.id, result.userId, safeCellText_(result.userName), safeCellText_(result.groupName),
@@ -2518,6 +2608,7 @@ function queueExamRecovery_(user,body) {
   requireAttemptNotDeleted_(user.id,body.testId);
   var test=getTestById_(body.testId);
   if(!test||test.mode!=='exam'||!visibleTestForUser_(test,user))fail_('Іспит недоступний для відновлення.','TEST_NOT_FOUND');
+  if(isRetakeTest_(test))fail_('Перескладання потрібно проходити через поточну серверну спробу.','EXAM_SESSION_REQUIRED');
   var active=examDocument_(user).value;
   if(active&&active.status!=='completed'&&String(active.test.id)===String(test.id))fail_('Продовжіть наявну серверну спробу іспиту.','EXAM_ACTIVE');
   requireChoiceProtocol_(test,body.choiceProtocol);
@@ -2543,6 +2634,7 @@ function approveExamRecovery_(actor,id,body) {
   var record=examRecoveryRecord_(id);if(!record)fail_('Збережену роботу не знайдено.','NOT_FOUND');
   var saved=record.value,cadet=findUserById_(saved.userId),test=getTestById_(saved.testId);
   if(!cadet||cadet.role!==ROLE_CADET||cadetDeletionPending_(cadet.id)||!test)fail_('Курсант або іспит більше недоступний.','NOT_FOUND');
+  if(isRetakeTest_(test))fail_('Перескладання потрібно завершити через поточну серверну спробу.','EXAM_SESSION_REQUIRED');
   var selected=JSON.parse(String(record.row[8]));
   var submission={submissionId:saved.submissionId,testId:saved.testId,writtenProtocol:1,choiceProtocol:2,durationSeconds:saved.durationSeconds,examExitCount:saved.examExitCount,answers:test.questions.map(function(q){var value=selected[String(q.id)];return isWritten_(q)?{questionId:q.id,text:value||''}:Array.isArray(value)?{questionId:q.id,answerIds:value}:{questionId:q.id,answerId:value||'0'};})};
   var approval={name:String(actor.fullName||actor.username),at:new Date().toISOString()};
@@ -2761,9 +2853,11 @@ function deleteResult_(actor,id,body) {
 
 function canonicalResultTestId_(id) {
   if(!resultSeriesCache_){
-    var tests=listTests_(false);
-    listRetries_().forEach(function(retry){if(retry.retryTestId&&retry.sourceTestId)tests.push({id:retry.retryTestId,replacesId:String(retry.sourceTestId)});});
+    var tests=listTests_(false),individual=Object.create(null);
+    tests.forEach(function(test){if(individualRetake_(test))individual[String(test.id)]=true;});
+    listRetries_().forEach(function(retry){if(retry.retryTestId&&retry.sourceTestId&&!individual[String(retry.retryTestId)])tests.push({id:retry.retryTestId,replacesId:String(retry.sourceTestId)});});
     resultSeriesCache_=LKReport_.testSeriesResolver(tests);
+    resultSeriesCache_.individual=individual;
   }
   return resultSeriesCache_(id);
 }
@@ -2780,6 +2874,7 @@ function resultFromRow_(row) {
     pendingWritten: Number(row[20] || 0), gradingRevision: Number(row[21] || 0),
     examRecovered: row[23]===true, recoveredBy: String(row[24]||''), recoveredAt: String(row[25]||'')
   };
+  if(resultSeriesCache_.individual[String(result.testId)])result.individualRetake=true;
   if(row[22]&&String(row[22]).indexOf('"_answerCorrection"')>=0){try{var correction=JSON.parse(String(row[22]))._answerCorrection;if(correction){result.answersCorrected=true;result.answerCorrectionCount=Number(correction.count)||1;}}catch(ignored){}}
   return result;
 }
@@ -3500,7 +3595,10 @@ function publishVisibleResult_(result) {
 }
 
 function visibleTestForUser_(test, user) {
-  if (isRetakeTest_(test)) return false;
+  if(isRetakeTest_(test)){
+    var retake=individualRetake_(test);
+    return !!(retake&&user.role===ROLE_CADET&&String(user.id)===retake.userId);
+  }
   var groups = assignedGroups_(test.description);
   if (groups === null) return false;
   if (!groups.length) return true;
@@ -4007,7 +4105,7 @@ function bulkAssignTests_(actor,body) {
   var rows=dataRows_('tests'),updates=Object.create(null);seen=Object.create(null);
   selected.forEach(function(item){
     var id=String(item.testId||'');if(seen[id])fail_('Тест указано двічі.','BAD_REQUEST');seen[id]=true;
-    var test=getTestById_(id);if(!test||isArchivedTest_(test)||markerValue_(test.description,RETRY_PREFIX))fail_('Тест недоступний. Оновіть каталог.','TEST_NOT_FOUND');
+    var test=getTestById_(id);if(!test||isArchivedTest_(test)||isRetakeTest_(test))fail_('Тест недоступний. Оновіть каталог.','TEST_NOT_FOUND');
     var current=assignedGroups_(test.description),same=Array.isArray(current)&&JSON.stringify(current.slice().sort())===JSON.stringify(names);
     if(!same && (typeof item.expectedDescription!=='string'||item.expectedDescription!==test.description))fail_('Призначення тесту змінено іншим інструктором. Оновіть каталог.','REVISION_CONFLICT');
     var description=marker+'\n'+removeMarker_(test.description,GROUP_PREFIX).trim();
@@ -4720,7 +4818,7 @@ function routeExam_(method,path,body,user,choiceProtocol,receivedAt) {
   var compact=body.examSyncProtocol===1&&choiceProtocol===2;
   var doc=examDocument_(user,compact&&method==='GET'),v=doc.value;
   if(v&&v.status!=='completed'&&v.pauseRevision&&body.examPauseProtocol!==1)fail_('Інструктор застосував паузу. Оновіть застосунок до 1.2.59, щоб продовжити зі збереженим часом.','UPDATE_REQUIRED');
-  if(v&&v.status!=='completed')requireSingleAttemptTest_(v.sourceTest||v.test);
+  if(v&&v.status!=='completed')requireSingleAttemptTest_(v.sourceTest||v.test,user);
   if(v&&v.status!=='completed')requireChoiceProtocol_(v.sourceTest||v.test,choiceProtocol);
   if(method==='GET'&&path==='/api/exam-session'){
     var reply=examReply_(user,doc,null,compact?{body:body,read:true}:null);
@@ -4739,7 +4837,7 @@ function routeExam_(method,path,body,user,choiceProtocol,receivedAt) {
     if(!test||test.mode!=='exam'||!test.published||isArchivedTest_(test)||!visibleTestForUser_(test,user))fail_('Іспит недоступний.','TEST_NOT_FOUND');
     requireTestOpen_(test,user);
     requireChoiceProtocol_(test,choiceProtocol);
-    if(findResultRecord_(user.id,test.id)||hasDeletedAttempt_(user.id,test.id)&&!deletedRetakeRequest_)fail_('Цей іспит уже завершено.','ALREADY_COMPLETED');
+    if(findResultRecord_(user.id,test.id)||hasDeletedAttempt_(user.id,test.id)&&(!deletedRetakeRequest_||isRetakeTest_(test)))fail_('Цей іспит уже завершено.','ALREADY_COMPLETED');
     if(listExamRecoveries_(user,false).some(function(x){return String(x.testId)===String(test.id);}))fail_('Збережена робота чекає підтвердження інструктора.','EXAM_RECOVERY_PENDING');
     var now=Date.now(),elapsed=0;
     v={status:'active',test:sanitizeTestForCadet_(test),sourceTest:test,submissionId:'exam-'+Utilities.getUuid(),startedAt:now-elapsed,deadline:now-elapsed+test.durationMinutes*60000,ownerId:device,fence:1,claimId:request,answers:{},index:0,exitCount:0};
@@ -4826,10 +4924,33 @@ function instructorReportData_(actor,body,options) {
   requireRole_(actor,ROLE_INSTRUCTOR);body=body||{};options=options||{};
   if(!options.allowIntake&&PropertiesService.getScriptProperties().getProperty('LK_INTAKE_ACTIVE'))fail_('Триває підготовка набору. Завантажте збережений архів або дочекайтеся завершення.','INTAKE_IN_PROGRESS');
   var revision=JSON.stringify(workspaceRevisions_(actor,true)),groups=listGroups_(),results=listResults_(null),cadets=listUsers_().filter(function(u){return u.role===ROLE_CADET&&!cadetDeletionPending_(u.id);}).map(publicUser_);
-  var tests=listTests_(false).filter(function(t){return !isArchivedTest_(t)&&!isRetakeTest_(t);}).map(function(t){var assigned=assignedGroups_(t.description);return {id:String(t.id),canonicalTestId:t.canonicalTestId,title:t.title,published:t.published&&assigned!==null,assignedGroups:assigned||[]};});
+  var allTests=listTests_(false),cadetGroups=Object.create(null);
+  cadets.forEach(function(cadet){cadetGroups[String(cadet.id)]=cadet.groupName;});
+  function reportTest(test) {
+    var retake=individualRetake_(test),assigned=assignedGroups_(test.description);
+    var dto={id:String(test.id),canonicalTestId:test.canonicalTestId,title:test.title,published:test.published&&assigned!==null,assignedGroups:assigned||[]};
+    if(retake){
+      dto.individualRetake=copyObject_(retake);
+      dto.assignedGroups=cadetGroups[retake.userId]?[cadetGroups[retake.userId]]:[];
+    }
+    return dto;
+  }
+  var tests=allTests.filter(function(t){return !isArchivedTest_(t)&&(!isRetakeTest_(t)||individualRetake_(t));}).map(reportTest);
   var groupId=cleanText_(body.groupId,100),testId=cleanText_(body.testId,100),query=normalize_(cleanText_(body.query,180)),scope=[];
   if(groupId){var group=groups.filter(function(g){return String(g.id)===groupId;})[0];if(!group)fail_('Групу більше не знайдено. Оновіть фільтри.','GROUP_NOT_FOUND');results=results.filter(function(r){return r.groupName===group.name;});cadets=cadets.filter(function(u){return u.groupName===group.name;});tests=tests.filter(function(t){return !t.assignedGroups.length||t.assignedGroups.indexOf(group.name)>=0||results.some(function(r){return String(r.testId)===t.id;});});scope.push(group.name);}
-  if(testId){var test=tests.filter(function(t){return t.id===testId;})[0],historical=results.filter(function(r){return String(r.testId)===testId;})[0];if(!test&&!historical)fail_('Тест більше не знайдено. Оновіть фільтри.','TEST_NOT_FOUND');results=results.filter(function(r){return String(r.testId)===testId;});tests=test?[test]:[{id:testId,title:historical.testTitle,historical:true}];scope.push((test||historical).title||historical.testTitle);}
+  if(testId){
+    var test=tests.find(function(t){return t.id===testId;});
+    var historical=results.find(function(r){return String(r.testId)===testId;});
+    if(!test&&!historical)fail_('Тест більше не знайдено. Оновіть фільтри.','TEST_NOT_FOUND');
+    if(!test){
+      var archived=allTests.find(function(t){return String(t.id)===testId&&individualRetake_(t);});
+      test=archived?reportTest(archived):{id:testId,title:historical.testTitle};
+      test.historical=true;
+    }
+    results=results.filter(function(r){return String(r.testId)===testId;});
+    if(test.individualRetake)cadets=cadets.filter(function(c){return String(c.id)===test.individualRetake.userId;});
+    tests=[test];scope.push(test.title);
+  }
   if(query){
     results=results.filter(function(r){return normalize_([r.userName,r.groupName,r.testTitle].join(' ')).indexOf(query)>=0;});
     var present=Object.create(null);results.forEach(function(r){present[String(r.userId)]=true;});
@@ -4839,7 +4960,7 @@ function instructorReportData_(actor,body,options) {
   }
   var military=attachCadetMilitary_(cadets,results);cadets=military.cadets;results=military.results;
   if(JSON.stringify(workspaceRevisions_(actor,true))!==revision)fail_('Результати зараз змінюються. Повторіть експорт.','STATE_BUSY');
-  return {reportProtocol:1,userId:String(actor.id),generatedAt:options.generatedAt||new Date().toISOString(),scope:options.name||scope.join(' · ')||'Усі групи та тести',results:results,cadets:cadets,tests:tests,groups:groups};
+  return {reportProtocol:1,userId:String(actor.id),generatedAt:options.generatedAt||new Date().toISOString(),scope:options.name||scope.join(' · ')||'Усі групи та тести',selectedTestId:testId,results:results,cadets:cadets,tests:tests,groups:groups};
 }
 function archiveDigest_(bytes){return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,bytes).map(function(b){return ('0'+(b<0?b+256:b).toString(16)).slice(-2);}).join('');}
 function readIntakeArchiveBytes_(jobId,archive) {
@@ -4971,9 +5092,17 @@ function reportModel(data,options={}){
  const columns=[['ПІБ курсанта',34],['Група',20],['Тест',38],['Дата завершення',22],['Результат',24],['Підсумковий бал',20],['Набрано балів',17],['Максимум балів',18],['Час проходження',18],['Правильних',16,true],['Неправильних',17,true],['Правильних, %',19,true],['ID курсанта',18,true],['ID результату',18,true],['Підтвердження збереженої роботи',38]];
  const ordered=results.slice().sort((a,b)=>(Date.parse(b.completedAt)||0)-(Date.parse(a.completedAt)||0)||rptSort(a.userName,b.userName));
  const resultRows=ordered.map(r=>{const state=rptPending(r)?7:r.passed?5:6,choice=rptChoice(r);return [r.userName,r.groupName,r.testTitle,rptCell(rptDate(r.completedAt,offset),4),rptCell(rptStatus(r),state),rptPercent(rptScore(r),state===7?2:r.passed?12:13),rptNumber(r.earnedPoints)??r.correct,rptNumber(r.maxPoints)??r.total,rptCell(rptTime(r.durationSeconds),3),choice?r.correct:'',choice?Math.max(0,choice-r.correct):'',rptPercent(choice?(Number(r.correct)||0)/choice:null),rptId(r.userId),rptId(r.id),r.examRecovered?'Підтвердив: '+(r.recoveredBy||'інструктор')+'; час зі збереженої роботи':''];});
- const resolve=testSeriesResolver(tests),current=latestResults(results,tests),byTest=new Map(),members=new Map(),latest=new Map();
- for(const t of tests)if(t&&rptId(t.id))byTest.set(resolve(t.id),{...t,id:resolve(t.id)});
- for(const u of cadets){if(u.role&&u.role!=='cadet')continue;const group=String(u.groupName||'');members.set(JSON.stringify([rptId(u.id),group]),{id:rptId(u.id),name:u.fullName||u.username||'',username:u.username||'',group});}
+ // The raw result sheet always includes both attempts. A private retake is
+ // part of the matrix only when its own test is selected for this export.
+ const individualRetakes=new Map(tests.filter(t=>t?.individualRetake).map(t=>[rptId(t.id),t.individualRetake]));
+ const selectedTestId=rptId(data.selectedTestId);
+ const selectedRetake=individualRetakes.get(selectedTestId);
+ const matrixTests=tests.filter(t=>t&&(selectedRetake?rptId(t.id)===selectedTestId:!individualRetakes.has(rptId(t.id))));
+ const matrixResults=results.filter(r=>selectedRetake?rptId(r.testId)===selectedTestId&&rptId(r.userId)===rptId(selectedRetake.userId):r.individualRetake!==true&&!individualRetakes.has(rptId(r.testId)));
+ const matrixCadets=selectedRetake?cadets.filter(u=>rptId(u.id)===rptId(selectedRetake.userId)):cadets;
+ const resolve=testSeriesResolver(matrixTests),current=latestResults(matrixResults,matrixTests),byTest=new Map(),members=new Map(),latest=new Map();
+ for(const t of matrixTests)if(rptId(t.id))byTest.set(resolve(t.id),{...t,id:resolve(t.id)});
+ for(const u of matrixCadets){if(u.role&&u.role!=='cadet')continue;const group=String(u.groupName||'');members.set(JSON.stringify([rptId(u.id),group]),{id:rptId(u.id),name:u.fullName||u.username||'',username:u.username||'',group});}
  for(const r of current){
   const tid=resultTestKey(r,resolve),person=JSON.stringify([rptId(r.userId),String(r.groupName||'')]);
   if(!byTest.has(tid))byTest.set(tid,{id:tid,title:r.testTitle,historical:true});

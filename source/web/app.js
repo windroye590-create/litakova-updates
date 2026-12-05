@@ -60,7 +60,7 @@ const reviewPresence=createReviewPresence({session:()=>S.session,rpc,onChange:up
 const publicTableSync=createPublicTableSync({session:()=>S.session,account,rpc,changed:()=>{scheduleSave();updatePublicTableSyncUI();}});
 let reviewQueueFlight=null,reviewQueueError='',reviewQueueAt=0,reviewQueueRevision=null,reviewPollFlight=null,reviewPollUnavailableUntil=0,reviewQueueToken='',reviewQueueUpdatedAt=0,reviewQueueFullAt=0;
 const cadetCard=createCadetCard({account,session:()=>S.session,rpc,persist,render,toast,paginate,resetPage,scheduleSave,openGrading,isOpen:()=>page==='cadet-card'});
-function account(){const k=id(user()?.id),a=S.accounts[k]??= {tests:[],results:[],cadets:[],fullTests:{},pending:[],reviews:{},draft:null,run:null,updatedAt:0,resultTotal:0};a.reviews??={};a.examRecoveries??=[];for(const [rid,draft] of Object.entries(a.gradingDrafts||{})){if(draft?.items&&Object.keys(draft.items).length===0)delete a.gradingDrafts[rid];}{if(!cadetViews.has(a.tests)){const safe=C.cadetTests(a.tests);cadetViews.set(a.tests,safe);cadetViews.set(safe,safe);}a.tests=cadetViews.get(a.tests);}return a;}
+function account(){const k=id(user()?.id),a=S.accounts[k]??= {tests:[],results:[],cadets:[],fullTests:{},pending:[],reviews:{},draft:null,run:null,updatedAt:0,resultTotal:0};a.reviews??={};a.examRecoveries??=[];for(const [rid,draft] of Object.entries(a.gradingDrafts||{})){if(draft?.items&&Object.keys(draft.items).length===0)delete a.gradingDrafts[rid];}{if(!cadetViews.has(a.tests)){const safe=C.cadetTests(a.tests,user());cadetViews.set(a.tests,safe);cadetViews.set(safe,safe);}a.tests=cadetViews.get(a.tests);}return a;}
 function resetSessionViews(){
  bank=[];audit=[];analytics=null;preview=null;lastResult=null;grading=null;filter='';menuOpen=false;
  reviewQueue=[];examRecoveryQueue=[];reviewQueueFlight=null;reviewQueueToken='';reviewQueueUpdatedAt=0;reviewQueueFullAt=0;reviewQueueAt=0;reviewQueueRevision=null;reviewQueueError='';
@@ -162,7 +162,7 @@ const examSession=createExamSession({session:()=>S.session,account,deviceId:()=>
 function examNotice(){const r=account().run,v=examSession.status();if(r?.examProtocol!==1)return '';const message=r.pausedAt?(v.error?'Іспит призупинено. '+v.error+' Незбережені зміни залишаються на цьому ПК.':v.pending?'Іспит призупинено. Зберігаємо останні відповіді; залишок часу збережено.':'Іспит призупинено інструктором. Час не спливає. Відповіді збережено.'):r.releaseRequested?'Зберігаємо відповіді й передаємо іспит на інший ПК. Дочекайтеся підтвердження.':r.locked?'Іспит відкрито на іншому ПК. Щоб продовжити тут, поверніть редагування.':r.finishRequested?'Завершуємо іспит. Очікуємо підтвердження сервера.':v.error?v.error+' Незбережені відповіді залишилися на цьому ПК.':v.busy?'Зберігаємо спробу в акаунті…':v.pending?'Є нові відповіді. Очікуємо збереження в акаунті.':'Спробу збережено в акаунті. Можна продовжити з іншого ПК.';return `<div id="exam-state" class="sync-status ${r.pausedAt||r.locked||v.error?'warn':''}" role="status"><span>${e(message)}</span><button data-action="${r.locked&&!r.pausedAt?'resume':'sync-exam'}" ${v.busy?'disabled':''}>${r.pausedAt?'Оновити стан':r.locked?'Продовжити тут':'Зберегти зараз'}</button></div>`;}
 async function resumeRun(){
  const session=S.session,r=account().run;if(!session||!r)return;
- if(C.isRetakeTest(r.test))throw Error('Повторне проходження тестів вимкнено. Збережені відповіді залишаються на цьому ПК.');
+ if(!C.availableTest(r.test,session.user))throw Error('Це перескладання не підтверджене для вашого акаунта. Збережені відповіді залишаються на цьому ПК.');
  if(r.test.mode==='exam'&&r.examProtocol===1){
   if(S.session?.token!==session.token)return;
   if(!account().run)return render();
@@ -198,6 +198,7 @@ async function applyAccountDocument(key,value,a,options={}){
   if(a.run?.test?.mode==='exam')return false;
   if(page==='runner'&&a.run&&!options.resolved)return false;
   if(value===null){a.run=null;return;}
+  if(!C.availableTest(value.test,S.session.user))throw Error('Це перескладання не підтверджене для вашого акаунта. Відповіді залишаються в акаунті.');
   if(C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds))return;
   if(!a.tests.some(t=>id(t.id)===id(value.test.id)))throw Object.assign(Error('Оновіть список тестів, щоб відкрити збережене тренування. Відповіді залишаються в акаунті.'),{code:'TRAINING_CATALOG_PENDING'});
   const token=S.session.token,previousRun=a.run,previousSnapshot=JSON.stringify(a.run??null),resultVersion=a.resultWriteVersion||0;
@@ -213,7 +214,7 @@ async function applyAccountDocument(key,value,a,options={}){
    test=await fetchTest(value.test.id,true);if(!unchanged())return false;
    if(test.access?.revision>0)throw Object.assign(Error('Цю роботу потрібно повторно синхронізувати з початкового ПК. Відповіді збережено.'),{code:'TRAINING_PERMIT_REQUIRED'});
   }
-  if(test.mode!=='training'||!Array.isArray(test.questions)||!Array.isArray(value.test.questions))throw Error('Не вдалося підтвердити збережене тренування.');
+  if(!C.availableTest(test,S.session.user)||test.mode!=='training'||!Array.isArray(test.questions)||!Array.isArray(value.test.questions))throw Error('Не вдалося підтвердити збережене тренування.');
   const questions=new Map(test.questions.map(q=>[id(q.id),q])),order=value.test.questions.map(q=>id(q.id));
   if(order.length!==questions.size||new Set(order).size!==order.length||order.some(q=>!questions.has(q)))throw Error('Питання збереженої роботи не збігаються з тестом. Відповіді збережено.');
   if(!unchanged())return false;
@@ -262,7 +263,7 @@ const head=(title,text='',buttons='')=>`<div class="page-head"><div><h1>${title}
 // Keep the legacy selection in Results; other sections start with their own empty filters.
 function sharedFilters(scope='results'){const a=account();a.sectionFilters??={results:{groupId:a.sharedFilters?.groupId||'',testId:a.sharedFilters?.testId||''}};return a.sectionFilters[scope]??={groupId:'',testId:''};}
 function selectedGroup(scope='results'){return S.groups.find(g=>id(g.id)===id(sharedFilters(scope).groupId));}
-function matchesTest(t){if(!instructor())return true;const g=selectedGroup('tests'),groups=C.groupsFrom(t.description);return !g||!groups.length||groups.includes(g.name);}
+function matchesTest(t){if(!instructor())return true;const g=selectedGroup('tests'),retake=C.individualRetake(t),groups=C.groupsFrom(t.description);if(retake)return !g||retakeAssignee(t)?.groupName===g.name;return !g||!groups.length||groups.includes(g.name);}
 function matchesResult(r){if(!instructor())return true;const f=sharedFilters(),g=selectedGroup();return (!g||r.groupName===g.name)&&(!f.testId||id(r.testId)===id(f.testId));}
 function sharedTestChoices(scope='results'){
  const a=account(),f=sharedFilters(scope),all=statementTests(a.tests,a.results),search=sharedTestSearches.get(a)?.[scope]||'',query=search.trim().toLocaleLowerCase('uk-UA');
@@ -288,7 +289,7 @@ async function loadAnalytics(){
 }
 async function bulkAssignment(){
  if(!account().capabilities?.bulkAssignment)throw Error('Спочатку оновіть серверний код.');
- const session=S.session,tests=account().tests.filter(t=>!C.marker(t.description,'RETRY')),groups=S.groups.filter(g=>!g.archived);
+ const session=S.session,tests=account().tests.filter(t=>!C.isRetakeTest(t)),groups=S.groups.filter(g=>!g.archived);
  dialog('Масове призначення тестів',`<p>Доступ вибраних тестів буде змінено на точно вибрані групи. Питання та результати збережуться.</p><fieldset><legend>Тести</legend>${tests.map(t=>`<label class="check"><input type="checkbox" name="assignTest" value="${e(t.id)}">${e(t.title)} · #${e(t.id)}</label>`).join('')}</fieldset><fieldset><legend>Групи</legend>${groups.map(g=>`<label class="check"><input type="checkbox" name="assignGroup" value="${e(g.id)}">${e(g.name)}</label>`).join('')}</fieldset><label class="check"><input name="assignmentReviewed" type="checkbox" required>Я перевірив тести та групи; попередні призначення буде замінено</label>`,async()=>{
   if(S.session?.token!==session.token)throw Error('Обліковий запис змінився.');
   const selected=[...modal.querySelectorAll('[name=assignTest]:checked')].map(el=>tests.find(t=>id(t.id)===el.value));
@@ -318,10 +319,17 @@ function home(){
  `<div class="cards"${!teacher&&!a.pending.length?' style="--stat-columns:3"':''}>${stat('Тести',testCount,teacher?'Доступні у вашому кабінеті':'У вашій навчальній групі')}${stat(teacher?'Курсанти':'Можна пройти',teacher?a.cadets.length:available,teacher?'У спільній системі':'Без завершених спроб')}${stat('Результати',teacher?(a.resultTotal||a.results.length):currentResults.length,'Синхронізовані проходження')}${queueCard}</div>`+
  `<div${teacher?' class="grid"':''}><section class="panel"><div class="panel-heading"><h2>Останні результати</h2><button class="small" data-action="nav" data-page="results">Усі →</button></div>${latest.length?latest.map(r=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:12px 0"><div><h3>${e(r.testTitle)}</h3><small>${e(teacher?r.userName:date(r.completedAt))}</small></div><strong>${e(C.resultLabel(r))}</strong></div>`).join(''):'<p class="muted" style="font-size:12px">Результати з’являться після проходження тестів.</p>'}</section>${quick}</div>`;
 }
+const retakeCadetIndexes=new WeakMap();
+function retakeAssignee(test,a=account()){
+ const retake=C.individualRetake(test);if(!retake)return null;
+ if(!retakeCadetIndexes.has(a.cadets))retakeCadetIndexes.set(a.cadets,new Map(a.cadets.map(u=>[id(u.id),u])));
+ return retakeCadetIndexes.get(a.cadets).get(retake.userId)||null;
+}
 function catalogTestState(t){
  if(!t.published)return {label:'Чернетка',kind:'draft',note:''};
- const access=t.access||{},rules=access.groups||{},fallback=typeof access.defaultOpen==='boolean'?access.defaultOpen:access.open!==false,group=selectedGroup('tests');
+ const access=t.access||{},rules=access.groups||{},fallback=typeof access.defaultOpen==='boolean'?access.defaultOpen:access.open!==false,retake=C.individualRetake(t),recipient=retake&&retakeAssignee(t),group=retake?S.groups.find(g=>g.name===recipient?.groupName):selectedGroup('tests');
  const isOpen=g=>Object.hasOwn(rules,id(g.id))?rules[id(g.id)]===true:fallback;
+ if(retake){const open=group?isOpen(group):fallback;return {label:open?'Відкритий':'Закритий',kind:open?'open':'closed',note:'Лише для обраного курсанта'};}
  if(group)return {label:isOpen(group)?'Відкритий':'Закритий',kind:isOpen(group)?'open':'closed',note:'Для групи «'+group.name+'»'};
  const assigned=C.groupsFrom(t.description),groups=S.groups.filter(g=>!g.archived&&(!assigned.length||assigned.includes(g.name)));
  const values=groups.length?groups.map(isOpen):assigned.length?[]:[fallback,...Object.values(rules).filter(v=>typeof v==='boolean')],open=values.some(Boolean),mixed=open&&values.some(v=>!v);
@@ -329,9 +337,9 @@ function catalogTestState(t){
 }
 function testCard(t,a,completed){
  const done=completed.has(id(t.id)),running=id(a.run?.test.id)===id(t.id),offline=!!a.fullTests[id(t.id)],closed=t.access?.open===false;
- const catalog=instructor()?catalogTestState(t):null;
+ const catalog=instructor()?catalogTestState(t):null,retake=C.individualRetake(t),recipient=instructor()&&retake?retakeAssignee(t,a):null;
  const label=instructor()?catalog.label:running?'Незавершений':a.deletedTestIds?.includes(id(t.id))?'Спробу використано':done?'Пройдено / у черзі':closed?'Очікує відкриття інструктором':offline?'Завантажено на ПК':'Готовий до проходження';
- return `<article class="test-card"><div class="meta"><span class="tag ${t.mode==='exam'?'exam':''}">${t.mode==='exam'?'ІСПИТ':'ТРЕНУВАННЯ'}</span><small>${t.questionCount??t.questions?.length??0} пит. ${t.mode==='exam'?'· '+t.durationMinutes+' хв':''}</small></div><div><h3>${e(t.title)}</h3><p style="margin-top:8px">${e(C.cleanDescription(t.description))||'Без опису'}</p></div><div class="meta"><small>Прохідний бал ${t.passingPercent}%</small><span class="tag ${catalog?'test-state test-state-'+catalog.kind:done?'done':''}" ${catalog?.note?'title="'+e(catalog.note)+'"':''}>${e(label)}</span>${catalog?.note?'<small class="test-access-note">'+e(catalog.note)+'</small>':''}</div><div class="actions">${instructor()?`<button data-action="test-access" data-id="${e(t.id)}" ${a.capabilities?.testAccess?'':'disabled'}>Керувати доступом</button><button data-action="preview" data-id="${e(t.id)}">Перегляд</button><button data-action="edit-test" data-id="${e(t.id)}">Редагувати</button><button class="icon danger" data-action="delete-test" data-id="${e(t.id)}" aria-label="Видалити тест">×</button>`:`<button class="primary" data-action="${running?'resume':'start'}" data-id="${e(t.id)}" ${(done||closed)&&!running?'disabled':''}>${running?'Продовжити':closed?'Тест закрито':'Почати тест →'}</button>${!done&&!closed?`<button class="small" data-action="download" data-id="${e(t.id)}">${offline?'↻ Оновити на ПК':'↓ Завантажити'}</button>`:''}`}</div></article>`;
+ return `<article class="test-card"><div class="meta"><span class="tag ${t.mode==='exam'?'exam':''}">${t.mode==='exam'?'ІСПИТ':'ТРЕНУВАННЯ'}</span><small>${t.questionCount??t.questions?.length??0} пит. ${t.mode==='exam'?'· '+t.durationMinutes+' хв':''}</small></div><div><h3>${e(t.title)}</h3>${retake?'<span class="tag">Індивідуальне перескладання</span>':''}${recipient?`<p class="muted">${e(C.nameOf(recipient))} · ${e(recipient.groupName)} · ${e(recipient.username)}</p>`:''}<p style="margin-top:8px">${e(C.cleanDescription(t.description))||'Без опису'}</p></div><div class="meta"><small>Прохідний бал ${t.passingPercent}%</small><span class="tag ${catalog?'test-state test-state-'+catalog.kind:done?'done':''}" ${catalog?.note?'title="'+e(catalog.note)+'"':''}>${e(label)}</span>${catalog?.note?'<small class="test-access-note">'+e(catalog.note)+'</small>':''}</div><div class="actions">${instructor()?`<button data-action="test-access" data-id="${e(t.id)}" ${a.capabilities?.testAccess?'':'disabled'}>Керувати доступом</button><button data-action="preview" data-id="${e(t.id)}">Перегляд</button>${retake?'':`<button data-action="edit-test" data-id="${e(t.id)}">Редагувати</button>`}<button class="icon danger" data-action="delete-test" data-id="${e(t.id)}" aria-label="Видалити тест">×</button>`:`<button class="primary" data-action="${running?'resume':'start'}" data-id="${e(t.id)}" ${(done||closed)&&!running?'disabled':''}>${running?'Продовжити':closed?'Тест закрито':'Почати тест →'}</button>${!done&&!closed?`<button class="small" data-action="download" data-id="${e(t.id)}">${offline?'↻ Оновити на ПК':'↓ Завантажити'}</button>`:''}`}</div></article>`;
 }
 function testsList(){const a=account(),q=filter.toLowerCase(),p=paginate('tests',a.tests.filter(t=>matchesTest(t)&&t.title.toLowerCase().includes(q))),done=C.completedTestIds(a.results,a.pending,a.run,a.examRecoveries,a.deletedTestIds);return `<div class="grid">${p.items.map(t=>testCard(t,a,done)).join('')||empty('Тестів не знайдено','Створіть тест або змініть пошук.')}</div>${p.controls}`;}
 function tests(){return head(instructor()?'Тести':'Мої тести',instructor()?'Єдиний каталог тестів для всіх ПК комісії.':'Одна спроба для кожного тесту на всіх ПК.',instructor()?'<button data-action="bulk-assign">Призначити групам</button><button data-action="import">Імпортувати файл</button><button class="primary" data-action="new-test">+ Створити тест</button>':'<button data-action="download-all">↓ Завантажити доступні</button>')+(instructor()?'':'<p class="catalog-note muted">Для початку потрібне підключення й відкритий доступ. Розпочате тренування можна завершити без інтернету.</p>')+`<div class="toolbar list-filters">${instructor()?groupFilterControl('tests'):''}<label class="field">Назва тесту<input id="filter" placeholder="Знайти тест…" value="${e(filter)}" aria-label="Знайти тест"></label>${instructor()?'<button data-action="reset-filters">Скинути</button>':''}</div><div id="test-list">${testsList()}</div>`;}
@@ -620,16 +628,64 @@ async function openGroupStatement(){
 function accessLabel(t){if(!t.published)return 'Чернетка';if(!t.access)return 'Доступ за публікацією';return Object.keys(t.access.groups||{}).length?'Доступ за групами':t.access.defaultOpen?'Відкрито для проходження':'Закрито для проходження';}
 async function openTestAccess(testId){
  if(!instructor()||!account().capabilities?.testAccess)throw Error('Для керування доступом оновіть сервер комісії.');
- const session=S.session,response=await rpc('GET','/api/instructor/tests/'+encodeURIComponent(testId)+'/access',{},session.token),test=response.test;
- if(id(test?.id)!==id(testId)||test.access?.protocol!==1||!Number.isSafeInteger(test.access.revision)||typeof test.access.defaultOpen!=='boolean'||!test.access.groups||!Array.isArray(response.groups))throw Error('Не вдалося підтвердити поточні правила доступу.');
- const assigned=C.groupsFrom(test.description),groups=response.groups.filter(g=>!g.archived&&(!assigned.length||assigned.includes(g.name))),current=selectedGroup('tests'),scope=groups.some(g=>id(g.id)===id(current?.id))?id(current.id):'all';
+ const session=S.session,a=account(),response=await rpc('GET','/api/instructor/tests/'+encodeURIComponent(testId)+'/access',{},session.token),test=response.test;
+ if(S.session?.token!==session.token||account()!==a)return;
+ if(id(test?.id)!==id(testId)||test.access?.protocol!==1||!Number.isSafeInteger(test.access.revision)||typeof test.access.defaultOpen!=='boolean'||!test.access.groups||!Array.isArray(response.groups)||!C.availableTest(test,session.user))throw Error('Не вдалося підтвердити поточні правила доступу.');
+ const retake=C.individualRetake(test),recipient=retake&&retakeAssignee(test,a),assigned=C.groupsFrom(test.description),groups=response.groups.filter(g=>!g.archived&&(!assigned.length||assigned.includes(g.name))),current=selectedGroup('tests'),scope=groups.some(g=>id(g.id)===id(current?.id))?id(current.id):'all';
  const state=g=>Object.hasOwn(test.access.groups,id(g.id))?test.access.groups[id(g.id)]:test.access.defaultOpen;
- dialog('Доступ до тесту',`<p><strong>${e(test.title)}</strong></p><p>${e(accessLabel(test))}. Закриття зупиняє початок нових спроб. Розпочаті роботи можна завершити.</p><label class="field">Для кого<select name="accessScope"><option value="all" ${scope==='all'?'selected':''}>Усі призначені групи</option>${groups.map(g=>`<option value="${e(g.id)}" ${scope===id(g.id)?'selected':''}>${e(g.name)} · ${state(g)?'відкрито':'закрито'}</option>`).join('')}</select></label><label class="field">Доступ<select name="accessState"><option value="closed">Закрити для проходження</option><option value="open" ${!test.published?'disabled':''}>Відкрити для проходження</option></select></label><p class="muted">Вибір усіх груп замінить окремі правила цього тесту. Призначення тесту навчальним групам збережеться.</p>`,async data=>{
+ const target=retake?`<input type="hidden" name="accessScope" value="all"><p>Індивідуальне перескладання: <strong>${e(recipient?C.nameOf(recipient):'Курсант №'+retake.userId)}</strong>${recipient?' · '+e(recipient.groupName)+' · '+e(recipient.username):''}. Доступ зміниться лише для цього курсанта.</p>`:`<label class="field">Для кого<select name="accessScope"><option value="all" ${scope==='all'?'selected':''}>Усі призначені групи</option>${groups.map(g=>`<option value="${e(g.id)}" ${scope===id(g.id)?'selected':''}>${e(g.name)} · ${state(g)?'відкрито':'закрито'}</option>`).join('')}</select></label>`;
+ const retakeButton=!retake&&test.published&&a.capabilities?.individualRetakes?`<div class="actions"><button type="button" data-action="individual-retake" data-id="${e(test.id)}">Відкрити перескладання</button></div>`:'';
+ dialog('Доступ до тесту',`<p><strong>${e(test.title)}</strong></p><p>${e(accessLabel(test))}. Закриття зупиняє початок нових спроб. Розпочаті роботи можна завершити.</p>${target}<label class="field">Доступ<select name="accessState"><option value="closed">Закрити для проходження</option><option value="open" ${!test.published?'disabled':''}>Відкрити для проходження</option></select></label>${retake?'':`<p class="muted">Вибір усіх груп замінить окремі правила цього тесту. Призначення тесту навчальним групам збережеться.</p>`}${retakeButton}`,async data=>{
+  if(S.session?.token!==session.token||account()!==a)throw Error('Обліковий запис змінився.');
   if(!['open','closed'].includes(data.accessState))throw Error('Оберіть стан доступу.');
-  const reply=await rpc('POST','/api/instructor/tests/'+encodeURIComponent(testId)+'/access',{expectedRevision:test.access.revision,scope:data.accessScope==='all'?'all':'group',groupId:data.accessScope==='all'?'':data.accessScope,open:data.accessState==='open'},session.token);
+  const reply=await rpc('POST','/api/instructor/tests/'+encodeURIComponent(testId)+'/access',{expectedRevision:test.access.revision,scope:retake||data.accessScope==='all'?'all':'group',groupId:retake||data.accessScope==='all'?'':data.accessScope,open:data.accessState==='open'},session.token);
   if(id(reply.test?.id)!==id(testId)||reply.test.access?.revision!==test.access.revision+1)throw Error('Сервер не підтвердив зміну доступу. Оновіть каталог.');
   await refresh(true);toast(data.accessState==='open'?'Тест відкрито для нових спроб.':'Тест закрито. Розпочаті роботи можна завершити.');
  },'Застосувати');
+}
+async function openIndividualRetake(testId){
+ if(!instructor()||!account().capabilities?.individualRetakes)throw Error('Для індивідуального перескладання оновіть сервер комісії.');
+ const session=S.session,a=account(),sourceId=id(testId),source=a.tests.find(t=>id(t.id)===sourceId);
+ if(!source||!source.published||C.isRetakeTest(source))throw Error('Оберіть опублікований основний тест.');
+ const current=()=>S.session?.token===session.token&&account()===a&&instructor();
+ a.individualRetakeRequests??={};let pending=a.individualRetakeRequests[sourceId],selectedId=id(pending?.userId),search='';
+ if(pending&&(typeof pending.userId!=='string'||!pending.userId||typeof pending.requestId!=='string'||!pending.requestId))throw Error('Не вдалося прочитати команду відкриття перескладання. Оновіть програму.');
+ dialog('Відкрити перескладання',`<p><strong>${e(source.title)}</strong></p><p>Оберіть одного курсанта за прізвищем або ПІБ. Відкриється одна додаткова спроба. Попередня робота й оцінка збережуться.</p><p class="muted">Курсант має завершити цей тест і надіслати результат. Сервер перевірить можливість перескладання перед відкриттям.</p>${pending?'<p class="notice warn">Попередню команду ще не підтверджено. Повторимо відкриття для того самого курсанта.</p>':''}<label class="field">Прізвище або ПІБ<input id="retake-cadet-search" autocomplete="off" placeholder="Прізвище, ПІБ або логін…" ${pending?'disabled':''}></label><label class="field">Курсант<select id="retake-cadet" name="retakeUserId" required ${pending?'disabled':''}></select></label><p id="retake-cadet-count" class="muted" role="status"></p><p id="retake-cadet-selection" role="status"></p>`,async data=>{
+  if(!current())throw Error('Обліковий запис змінився.');
+  const recorded=a.individualRetakeRequests[sourceId];if(recorded)pending=recorded;
+  const userId=pending?.userId||data.retakeUserId,recipient=a.cadets.find(u=>id(u.id)===id(userId)&&u.role==='cadet');
+  if(!pending&&(!recipient||recipient.active===false))throw Error('Оберіть активного курсанта зі списку.');
+  if(!pending){pending={userId:id(userId),requestId:crypto.randomUUID()};a.individualRetakeRequests[sourceId]=pending;}
+  selectedId=pending.userId;input.disabled=true;select.disabled=true;button.textContent='Повторити відкриття';update();button.disabled=true;
+  await persist();if(!current())return false;
+  let reply;try{reply=await rpc('POST','/api/instructor/tests/'+encodeURIComponent(sourceId)+'/individual-retake',pending,session.token);}
+  catch(error){
+   if(current()&&['RESULT_NOT_FOUND','USER_NOT_FOUND','GROUP_NOT_FOUND','BAD_REQUEST'].includes(error.code)&&a.individualRetakeRequests[sourceId]===pending){
+    delete a.individualRetakeRequests[sourceId];pending=null;input.disabled=false;select.disabled=false;button.textContent='Відкрити перескладання';update();await persist();
+   }
+   throw error;
+  }
+  if(!current())return false;
+  const test=reply.test,retake=C.individualRetake(test);
+  if(reply.individualRetakeProtocol!==1||reply.requestId!==pending.requestId||typeof reply.existing!=='boolean'||!retake||retake.userId!==pending.userId||retake.sourceTestId!==sourceId||!id(test.id)||id(test.id)==='0'||id(test.id)===sourceId||typeof test.title!=='string'||test.published!==true)throw Error('Сервер не підтвердив перескладання обраного курсанта. Повторіть відкриття.');
+  a.tests=[test,...a.tests.filter(t=>id(t.id)!==id(test.id))];delete a.fullTests[id(test.id)];
+  const acknowledged=pending;delete a.individualRetakeRequests[sourceId];
+  try{await persist();}catch(error){a.individualRetakeRequests[sourceId]=acknowledged;throw error;}
+  const name=recipient?C.nameOf(recipient):'курсанта №'+retake.userId;
+  toast(reply.existing?'Перескладання для '+name+' уже призначено. Попередній результат збережено.':'Перескладання відкрито для '+name+'. Попередній результат збережено.');
+  if(page==='tests')render();
+ });
+ const form=modal.querySelector('form'),input=form.querySelector('#retake-cadet-search'),select=form.querySelector('#retake-cadet'),button=form.querySelector('.primary');
+ const update=()=>{
+  const choices=C.retakeCadetChoices(a.cadets,search,selectedId),selected=a.cadets.find(u=>id(u.id)===selectedId),label=u=>[C.nameOf(u),u.groupName,u.username].filter(Boolean).join(' · ');
+  select.innerHTML='<option value="">Оберіть курсанта</option>'+choices.items.map(u=>`<option value="${e(u.id)}" ${id(u.id)===selectedId?'selected':''}>${e(label(u))}</option>`).join('')+(pending&&!selected?`<option value="${e(pending.userId)}" selected>Курсант №${e(pending.userId)}</option>`:'');
+  form.querySelector('#retake-cadet-count').textContent=choices.matched>choices.limit?`Знайдено: ${choices.matched}. Показано перші ${choices.limit}; уточніть прізвище.`:choices.matched?`Знайдено курсантів: ${choices.matched}.`:'Курсантів не знайдено.';
+  form.querySelector('#retake-cadet-selection').textContent=selected?'Обрано: '+label(selected):pending?'Очікує підтвердження: курсант №'+pending.userId:'Оберіть курсанта, щоб відкрити перескладання.';
+  button.disabled=!selectedId;
+ };
+ input.addEventListener('input',()=>{search=input.value;update();});
+ select.addEventListener('change',()=>{selectedId=select.value;update();});
+ button.textContent=pending?'Повторити відкриття':'Відкрити перескладання';update();
 }
 async function openExamPause(groupId){
  if(!instructor()||!account().capabilities?.examPause)throw Error('Для паузи іспитів оновіть сервер комісії.');
@@ -742,7 +798,7 @@ async function openNewIntake(){
   account().intake=value;await diskWriter.save();setTimeout(()=>runIntake(value.id).catch(x=>toast(x.message)),0);
  },'Очистити та підготувати');
 }
-async function fetchTest(testId,force=false){const session=S.session,a=account();if(!force&&a.fullTests[id(testId)])return a.fullTests[id(testId)];const r=await rpc('GET','/api/tests/'+encodeURIComponent(testId),{},session.token);a.fullTests[id(testId)]=r.test;await persist();if(S.session?.token!==session.token)throw Object.assign(Error('Обліковий запис змінився. Повторіть дію.'),{code:'SESSION_CHANGED'});return r.test;}
+async function fetchTest(testId,force=false){const session=S.session,a=account(),check=test=>{if(!C.availableTest(test,session.user))throw Error('Це перескладання не підтверджене для вашого акаунта.');return test;};if(!force&&a.fullTests[id(testId)])return check(a.fullTests[id(testId)]);const r=await rpc('GET','/api/tests/'+encodeURIComponent(testId),{},session.token);check(r.test);a.fullTests[id(testId)]=r.test;await persist();if(S.session?.token!==session.token)throw Object.assign(Error('Обліковий запис змінився. Повторіть дію.'),{code:'SESSION_CHANGED'});return r.test;}
 async function downloadTest(testId){await fetchTest(testId,true);toast('Тест збережено для офлайну.');if(page==='tests')render();}
 function startFastTest(catalog,session,a){
  const current=()=>S.session?.token===session.token&&account()===a;
@@ -755,7 +811,7 @@ function startFastTest(catalog,session,a){
     const reply=await rpc('POST','/api/tests/'+encodeURIComponent(catalog.id)+'/start',{submissionId},session.token);
     if(!current())return;
     const test=reply.test;
-    if(reply.submissionId!==submissionId||id(test?.id)!==id(catalog.id)||test.mode!=='training'||C.isRetakeTest(test)||!Array.isArray(test.questions)||!test.questions.length||test.questions.length>200||test.questions.some(q=>!id(q?.id)||!Array.isArray(q.answers))||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');
+    if(reply.submissionId!==submissionId||id(test?.id)!==id(catalog.id)||test.mode!=='training'||!C.availableTest(test,session.user)||!Array.isArray(test.questions)||!test.questions.length||test.questions.length>200||test.questions.some(q=>!id(q?.id)||!Array.isArray(q.answers))||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');
     const now=await getClock();if(!current())return;if(a.run)return resumeRun();
     a.fullTests[id(test.id)]=test;
     a.run={test:C.shuffled(test),startPermit:reply.startPermit,answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(session.user.id)};
@@ -771,15 +827,15 @@ function startFastTest(catalog,session,a){
  },'Почати');
 }
 async function start(testId){
- const session=S.session,a=account();if(!session)return;if(C.isRetakeTest(a.tests.find(t=>id(t.id)===id(testId)))||C.isRetakeTest(a.fullTests[id(testId)]))throw Error('Повторне проходження тестів недоступне.');if(a.run)return resumeRun();if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds)||a.examRecoveries?.some(x=>id(x.testId)===id(testId)))throw Error('Цей тест уже пройдено або робота очікує підтвердження.');
+ const session=S.session,a=account();if(!session)return;if([a.tests.find(t=>id(t.id)===id(testId)),a.fullTests[id(testId)]].some(t=>t&&!C.availableTest(t,session.user)))throw Error('Це перескладання не підтверджене для вашого акаунта.');if(a.run)return resumeRun();if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds)||a.examRecoveries?.some(x=>id(x.testId)===id(testId)))throw Error('Цей тест уже пройдено або робота очікує підтвердження.');
  const quick=a.tests.find(t=>id(t.id)===id(testId));
  if(a.capabilities?.fastTestStart===true&&a.capabilities?.multipleChoice&&quick&&['training','exam'].includes(quick.mode)&&Number.isInteger(quick.questionCount)&&quick.questionCount>0&&quick.questionCount<=200)return startFastTest(quick,session,a);
  await refresh();if(S.session?.token!==session.token)return;if(a.run)return resumeRun();if(C.completed(testId,a.results,a.pending,null,a.deletedTestIds))throw Error('Цей тест уже пройдено на іншому пристрої.');
- const catalogTest=a.tests.find(t=>id(t.id)===id(testId));if(catalogTest?.access?.open===false)throw Error('Тест закрито. Дочекайтеся відкриття інструктором.');const test=await fetchTest(testId);if(S.session?.token!==session.token)return;if(C.isRetakeTest(test))throw Error('Повторне проходження тестів недоступне.');if(!test.questions?.length)throw Error('У тесті немає питань.');if(!a.capabilities?.multipleChoice)throw Error('Для вибору до двох відповідей оновіть серверний Code.gs до API 14.');
+ const catalogTest=a.tests.find(t=>id(t.id)===id(testId));if(catalogTest?.access?.open===false)throw Error('Тест закрито. Дочекайтеся відкриття інструктором.');const test=await fetchTest(testId);if(S.session?.token!==session.token)return;if(!C.availableTest(test,session.user))throw Error('Це перескладання не підтверджене для вашого акаунта.');if(!test.questions?.length)throw Error('У тесті немає питань.');if(!a.capabilities?.multipleChoice)throw Error('Для вибору до двох відповідей оновіть серверний Code.gs до API 14.');
  confirmAction(test.mode==='exam'?'Почати іспит?':'Почати тренування?',`${e(test.title)}<br>${test.questions.length} питань${test.mode==='exam'?', '+test.durationMinutes+' хвилин. Переходи до інших вікон фіксуються. Відповіді зберігаються в акаунті. Можна продовжити на іншому ПК; таймер продовжує відлік.':'. Відповіді синхронізуються з акаунтом.'}`,async()=>{
   if(S.session?.token!==session.token)return;if(a.run)return resumeRun();
   if(test.mode==='exam'){await examSession.start(test.id);return resumeRun();}
-  const submissionId='pc-'+crypto.randomUUID();let confirmed=test,startPermit;if(a.capabilities?.testAccess||test.access?.protocol===1){let reply;try{reply=await rpc('POST','/api/tests/'+encodeURIComponent(test.id)+'/start',{submissionId},session.token);}catch(x){if(x.code==='NETWORK')x.message='Для початку тесту підключіться до інтернету та дочекайтеся відкриття інструктором.';throw x;}if(reply.submissionId!==submissionId||id(reply.test?.id)!==id(test.id)||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');confirmed=reply.test;startPermit=reply.startPermit;}const now=await getClock();if(S.session?.token!==session.token)return;if(a.run)return resumeRun();a.run={test:C.shuffled(confirmed),...(startPermit?{startPermit}:{}),answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(user().id)};await persist();page='runner';render();if(test.mode==='exam')document.documentElement.requestFullscreen?.().catch(()=>{});
+  const submissionId='pc-'+crypto.randomUUID();let confirmed=test,startPermit;if(a.capabilities?.testAccess||test.access?.protocol===1){let reply;try{reply=await rpc('POST','/api/tests/'+encodeURIComponent(test.id)+'/start',{submissionId},session.token);}catch(x){if(x.code==='NETWORK')x.message='Для початку тесту підключіться до інтернету та дочекайтеся відкриття інструктором.';throw x;}if(reply.submissionId!==submissionId||id(reply.test?.id)!==id(test.id)||typeof reply.startPermit!=='string'||!reply.startPermit.includes('.'))throw Error('Сервер не підтвердив початок цієї спроби.');confirmed=reply.test;startPermit=reply.startPermit;}if(!C.availableTest(confirmed,session.user))throw Error('Сервер не підтвердив це перескладання для вашого акаунта.');const now=await getClock();if(S.session?.token!==session.token)return;if(a.run)return resumeRun();a.run={test:C.shuffled(confirmed),...(startPermit?{startPermit}:{}),answers:{},index:0,startedUptime:now.uptime,launchId:now.launchId,submissionId,exitCount:0,userId:id(user().id)};await persist();page='runner';render();if(test.mode==='exam')document.documentElement.requestFullscreen?.().catch(()=>{});
  },'Почати');
 }
 function tick(){if(!alive()||!user()||page!=='runner')return;const r=account().run;if(!r)return;const elapsed=Math.floor(r.examProtocol===1?examSession.elapsed(r):Math.max(0,(uptime()-r.startedUptime)/1000)),remaining=Math.max(0,(r.examProtocol===1?(r.deadline-r.startedAt)/1000:r.test.durationMinutes*60)-elapsed);if($('#timer')){$('#timer').textContent=time(r.test.mode==='exam'?remaining:elapsed);$('#timer').classList.toggle('bad',r.test.mode==='exam'&&remaining<60);}if($('#timer-label'))$('#timer-label').textContent=r.pausedAt?'Іспит призупинено':r.test.mode==='exam'?'Залишилося часу':'Час проходження';if($('#runner-time-note'))$('#runner-time-note').textContent=r.pausedAt?'Іспит призупинено. Час не спливає.':r.test.mode==='exam'?'Перехід до іншого вікна фіксується. Час іспиту продовжує спливати.':'Відповіді синхронізуються з акаунтом.';r.lastElapsed=elapsed;if(r.test.mode==='exam'&&!r.pausedAt&&remaining===0&&!r.finishRequested&&!r.releaseRequested&&(!r.examProtocol||examSession.owned(r))&&!examSession.status().busy){if(r.examProtocol===1&&!examSession.expired(r)){if($('#timer'))$('#timer').textContent='Уточнюємо час…';examSession.background().catch(()=>{});}else finishRun(false).catch(x=>toast(x.message));}}
@@ -980,6 +1036,7 @@ async function clickAction(button){
  if(act==='toggle-archive'){a.showArchived=!a.showArchived;resetPage('groups');await persist();render();return;}
  if(act==='bulk-assign'){await bulkAssignment();return;}
  if(act==='test-access')return openTestAccess(tid);
+ if(act==='individual-retake'){modal.close();return openIndividualRetake(tid);}
  if(act==='exam-pause')return openExamPause(tid);
  if(act==='new-intake')return openNewIntake();
  if(act==='resume-intake')return runIntake(a.intake?.id);

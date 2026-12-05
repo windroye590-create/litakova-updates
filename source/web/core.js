@@ -1,4 +1,4 @@
-export const APP_VERSION='1.2.69';
+export const APP_VERSION='1.2.70';
 export const PREVIEW_BUILD=false;
 // Suspended browser timers must not stop the EXE. Closing is an explicit event.
 export function createHostWindow({local,beacon,key,windowId,alive,updating}){
@@ -59,7 +59,7 @@ export function apiReplaySafe(method,path,body){
  if(method==='GET')return true;
  if(method!=='POST')return false;
  if(path==='/api/results'||/^\/api\/tests\/[^/]+\/start$/.test(path))return typeof body?.submissionId==='string'&&!!body.submissionId;
- if(path==='/api/account-state/document'||/^\/api\/exam-session\/(start|claim|finish|release)$/.test(path))return typeof body?.requestId==='string'&&!!body.requestId;
+ if(path==='/api/account-state/document'||/^\/api\/exam-session\/(start|claim|finish|release)$/.test(path)||/^\/api\/instructor\/tests\/[^/]+\/individual-retake$/.test(path))return typeof body?.requestId==='string'&&!!body.requestId;
  return false;
 }
 export async function requestCapacity(request,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms)),random=Math.random,capacity=true,replaySafe=false){
@@ -99,7 +99,7 @@ export function blankQuestion(){return {id:'0',type:'choice',maxPoints:1,rubric:
 export function newDraft(){return {localId:crypto.randomUUID(),localRevision:0,replacesId:'',title:'',description:'',mode:'training',durationMinutes:20,passingPercent:70,published:true,assignedGroups:[],randomizeQuestions:true,randomizeAnswers:true,questions:[blankQuestion()]};}
 export function draftFrom(test,replacesId=''){
  if(!test||typeof test!=='object'||Array.isArray(test))throw Error('Файл має містити об’єкт тесту.');
- if(isRetakeTest(test))throw Error('Повторне проходження тестів вимкнено. Цей файл повторної спроби не можна імпортувати.');
+ if(isRetakeTest(test))throw Error('Повторне проходження через імпорт недоступне. Індивідуальне перескладання відкриває інструктор через керування доступом.');
  if(test.title!=null&&typeof test.title!=='string'||test.description!=null&&typeof test.description!=='string')throw Error('Назва й опис тесту мають бути текстом.');
  if(!Array.isArray(test.questions)||test.questions.length<1||test.questions.length>200)throw Error('У тесті має бути від 1 до 200 питань.');
  for(const q of test.questions){
@@ -169,8 +169,24 @@ export function validateRecovery(value,userId,testId,submissionId){
   throw Object.assign(Error('Сервер не підтвердив отримання збереженої роботи. Відповіді залишено на цьому ПК.'),{code:'BAD_RESULT_RESPONSE'});
  return value;
 }
-export function isRetakeTest(test){return !!test?.retryUserId||String(test?.description||'').includes('[[LK-RETRY:');}
-export function cadetTests(tests){return (tests||[]).filter(t=>!isRetakeTest(t));}
+export function isRetakeTest(test){return !!test?.retryUserId||test?.individualRetake!==undefined||String(test?.description||'').includes('[[LK-RETRY:');}
+// Only server DTOs with a recipient and a source work can enter the run paths.
+// File import deliberately uses the broader isRetakeTest check above.
+export function individualRetake(test){
+ const value=test?.individualRetake;
+ return value&&typeof value==='object'&&!Array.isArray(value)&&['userId','sourceTestId','sourceResultId'].every(k=>typeof value[k]==='string'&&value[k].length>0&&value[k].length<=100&&value[k]!=='0')&&typeof test.description==='string'&&!!marker(test.description,'RETRY')&&(!test.retryUserId||id(test.retryUserId)===value.userId)?value:null;
+}
+export function availableTest(test,user){
+ if(!test)return false;if(!isRetakeTest(test))return true;
+ const value=individualRetake(test);return !!value&&!!user&&(user.role==='instructor'||user.role==='cadet'&&id(user.id)===value.userId);
+}
+export function cadetTests(tests,user){return (tests||[]).filter(t=>availableTest(t,user));}
+export function retakeCadetChoices(cadets,query='',selectedId=''){
+ const text=query.trim().toLocaleLowerCase('uk-UA'),seen=new Set(),all=(cadets||[]).filter(u=>u?.role==='cadet'&&id(u.id)&&!seen.has(id(u.id))&&seen.add(id(u.id)));
+ const eligible=all.filter(u=>u.active!==false),matches=eligible.filter(u=>[u.fullName,u.username,u.groupName].join(' ').toLocaleLowerCase('uk-UA').includes(text)),items=matches.slice(0,LIST_PAGE_SIZE),selected=all.find(u=>id(u.id)===id(selectedId));
+ if(selected&&!items.some(u=>id(u.id)===id(selected.id)))items.unshift(selected);
+ return {items,matched:matches.length,limit:LIST_PAGE_SIZE};
+}
 export function enrichReview(rows,test){
  const questions=new Map((test?.questions||[]).map(q=>[id(q.id),q]));
  return (Array.isArray(rows)?rows:[]).filter(row=>row&&typeof row==='object').map(row=>{
