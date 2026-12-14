@@ -19,6 +19,15 @@ class ReportMigrationTests(unittest.TestCase):
         self.assertEqual(schema.verify(self.settings,self.build,read=read,pause=lambda _:None)['status'],'passed')
         self.assertEqual(len(calls),1);self.assertIsNone(calls[0].data)
 
+    def test_existing_layout_waits_for_individual_retake_ranking(self):
+        calls=[]
+        responses=[self.ready(True,individualRetakeRankingReady=False),{'ok':True,'groups':[]},
+                   self.ready(True,individualRetakeRankingReady=True)]
+        def read(request):calls.append(request);return responses.pop(0)
+        self.assertEqual(schema.verify(self.settings,self.build,read=read,pause=lambda _:None)['status'],'passed')
+        self.assertEqual(json.loads(calls[1].data)['body'],{'initializeReports':True})
+        self.assertEqual(len(calls),3)
+
     def test_the_apply_health_receipt_uses_server_build_after_replacing_the_plan(self):
         receipt={'status':'passed','api':26,'serverBuild':self.build,'deployed':True,'version':38,'previousVersion':37}
         responses=[self.ready(),{'ok':True,'groups':[]},self.ready(True)]

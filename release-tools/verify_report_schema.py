@@ -12,7 +12,9 @@ from urllib.request import Request
 from appscript_deploy import config,read_json,require
 
 def reports_ready(reply):
-    return reply.get('formattedResultsReady') is True and (reply.get('perTestResults') is not True or reply.get('perTestResultsReady') is True)
+    return (reply.get('formattedResultsReady') is True
+            and reply.get('individualRetakeRankingReady', True) is True
+            and (reply.get('perTestResults') is not True or reply.get('perTestResultsReady') is True))
 
 def verify(settings,build,read=read_json,pause=time.sleep,attempts=40,previous_build=None):
     def previous_response(reply):

@@ -200,18 +200,22 @@ async function applyAccountDocument(key,value,a,options={}){
   if(value===null){a.run=null;return;}
   if(!C.availableTest(value.test,S.session.user))throw Error('Це перескладання не підтверджене для вашого акаунта. Відповіді залишаються в акаунті.');
   if(C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds))return;
-  if(!a.tests.some(t=>id(t.id)===id(value.test.id)))throw Object.assign(Error('Оновіть список тестів, щоб відкрити збережене тренування. Відповіді залишаються в акаунті.'),{code:'TRAINING_CATALOG_PENDING'});
   const token=S.session.token,previousRun=a.run,previousSnapshot=JSON.stringify(a.run??null),resultVersion=a.resultWriteVersion||0;
-  const unchanged=()=>S.session?.token===token&&a.run===previousRun&&JSON.stringify(a.run??null)===previousSnapshot&&(a.resultWriteVersion||0)===resultVersion&&(options.resolved||page!=='runner'||!a.run)&&!C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds)&&a.tests.some(t=>id(t.id)===id(value.test.id));
   const existing=a.run&&id(a.run.test?.id)===id(value.test.id)&&a.run.submissionId===value.submissionId?a.run.startPermit:null;
   const permit=value.startPermit||existing;let test,startPermit=permit;
+  const listed=()=>a.tests.some(t=>id(t.id)===id(value.test.id));
+  const missing=()=>Object.assign(Error('Оновіть список тестів, щоб відкрити збережене тренування. Відповіді залишаються в акаунті.'),{code:'TRAINING_CATALOG_PENDING'});
+  if(!listed()&&!(permit&&a.capabilities?.replacedTrainingResume))throw missing();
+  const unchanged=()=>S.session?.token===token&&a.run===previousRun&&JSON.stringify(a.run??null)===previousSnapshot&&(a.resultWriteVersion||0)===resultVersion&&(options.resolved||page!=='runner'||!a.run)&&!C.completed(value.test.id,a.results,a.pending,null,a.deletedTestIds);
   if(permit){
    const reply=await rpc('POST','/api/tests/'+encodeURIComponent(value.test.id)+'/start',{submissionId:value.submissionId,startPermit:permit,resumeProtocol:1},token);
    if(!unchanged())return false;
    if(reply.trainingResumeProtocol!==1||reply.submissionId!==value.submissionId||id(reply.test?.id)!==id(value.test.id)||reply.startPermit!==permit)throw Object.assign(Error('Для продовження тренування оновіть сервер до API 21. Відповіді збережено.'),{code:'UPDATE_REQUIRED'});
+   if(!listed()&&reply.replacedTraining!==true)throw missing();
    test=reply.test;startPermit=reply.startPermit;
   }else{
    test=await fetchTest(value.test.id,true);if(!unchanged())return false;
+   if(!listed())throw missing();
    if(test.access?.revision>0)throw Object.assign(Error('Цю роботу потрібно повторно синхронізувати з початкового ПК. Відповіді збережено.'),{code:'TRAINING_PERMIT_REQUIRED'});
   }
   if(!C.availableTest(test,S.session.user)||test.mode!=='training'||!Array.isArray(test.questions)||!Array.isArray(value.test.questions))throw Error('Не вдалося підтвердити збережене тренування.');
@@ -984,6 +988,17 @@ async function publish(published){
  if(d.questions.some(q=>C.isWritten(q)||+(q.maxPoints??1)!==1)&&!a.capabilities?.writtenTests)throw Error('Спочатку оновіть серверний Код.gs до версії 3.3.0.');
  const snapshot=structuredClone(d),revision=JSON.stringify(d);working=true;render();
  try{
+  // Saving an edit is an account checkpoint. Only Publish replaces a catalog entry.
+  if(!published&&snapshot.replacesId){
+   await persist();if(S.session?.token!==session.token)return;
+   await accountSync.sync(true);if(S.session?.token!==session.token)return;
+   const status=accountSync.status();
+   if(status.conflicts.some(item=>item.key==='test-draft'))throw Error('Чернетка має зміни на іншому ПК. Оберіть версію в меню синхронізації.');
+   if(JSON.stringify(a.draft)!==revision)throw Error('Під час збереження чернетка змінилася. Перевірте зміни та збережіть ще раз.');
+   if(!status.ready||status.error||!a.pcSync?.revisions?.['test-draft']||JSON.stringify(a.pcSync?.shadow?.['test-draft'])!==revision)
+    throw Error(status.error||'Сервер не підтвердив чернетку. Зміни збережено на цьому ПК. Повторіть збереження.');
+   page='home';toast('Чернетку збережено в акаунті. Чинний тест залишився без змін.');return;
+  }
   const body=await C.publicationBody(snapshot,published);if(S.session?.token!==session.token)return;
   await persist();if(S.session?.token!==session.token)return;
   const reply=await rpc('POST',snapshot.replacesId?'/api/instructor/tests/'+encodeURIComponent(snapshot.replacesId)+'/replace':'/api/instructor/tests',body,session.token);

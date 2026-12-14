@@ -2,7 +2,8 @@
 
 The service key is the original test ID across explicit replacement versions.
 Titles are a temporary fallback until the owner-side identity migration finishes.
-Raw result rows remain an audit history; only the latest attempt contributes.
+Raw result rows retain every attempt. Exclude individual retakes before
+selecting the latest ordinary attempt across explicit replacement versions.
 Only the sum of correct answers determines a place. Equal totals share the
 same competition rank (1, 2, 2, 4). Stable identity orders tied rows without
 awarding different places; elapsed time and completion count are informational.
@@ -10,16 +11,17 @@ awarding different places; elapsed time and completion count are informational.
 import json
 
 
-def summary_formula():
+def summary_formula(*, legacy=False):
     tab="'Результати курсантів'"
     key_column=f'MATCH("_Ключ тесту",{tab}!1:1,0)'
     keys=f'IFERROR(INDIRECT("{tab}!"&ADDRESS(2,{key_column},4)&":"&ADDRESS(ROWS({tab}!A:A),{key_column},4)),{tab}!C2:C)'
+    ordinary = '' if legacy else 'LEFT(TO_TEXT(keys),7)<>"retake:",'
     return (f'=IFNA(LET(keys,{keys},source,FILTER({{TO_TEXT({tab}!N2:N),{tab}!B2:B,'
             f'IF(keys<>"",TO_TEXT(keys),{tab}!C2:C),{tab}!D2:D,{tab}!J2:J,{tab}!A2:A,'
             f'IFERROR(VALUE({tab}!O2:O),TO_TEXT({tab}!O2:O)),'
             f'IF(ISNUMBER({tab}!I2:I)*({tab}!I2:I>0),ROUND({tab}!I2:I*86400,0),0),'
             f'IF(ISNUMBER({tab}!I2:I)*({tab}!I2:I>0),0,1)}},'
-            f'{tab}!O2:O<>"",ISNUMBER({tab}!D2:D),ISNUMBER({tab}!J2:J),({tab}!J2:J+{tab}!K2:K)>0),'
+            f'{ordinary}{tab}!O2:O<>"",ISNUMBER({tab}!D2:D),ISNUMBER({tab}!J2:J),({tab}!J2:J+{tab}!K2:K)>0),'
             'latest,SORTN(SORT(source,4,FALSE,7,FALSE),9^9,2,1,TRUE,2,TRUE,3,TRUE),'
             'totals,QUERY(latest,"select Col1,Col2,sum(Col5),sum(Col8),count(Col3),sum(Col9) '
             'group by Col1,Col2 label Col1 \'\',Col2 \'\',sum(Col5) \'\',sum(Col8) \'\','

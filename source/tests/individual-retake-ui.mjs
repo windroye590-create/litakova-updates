@@ -35,7 +35,7 @@ assert.equal(earlier.passed,false);
 
 const grantPath=`/api/instructor/tests/${source.id}/individual-retake`;
 const calls=[],errors=[],checks=[],profiles=new Map(),journals=new Map();
-for(const [key,actor] of Object.entries({teacher,chosen,namesake})){
+for(const [key,actor] of Object.entries({teacher,chosen,namesake,firstPC:noResult,secondPC:noResult})){
  profiles.set(key,{version:1,theme:'light',session:actor,groups:[groupA,groupB],accounts:{}});
  journals.set(key,{});
 }
@@ -199,6 +199,49 @@ try{
   assert.ok(!theirs.some(r=>String(r.testId)===String(copy.id)));
  });
 
+ await check('A saved edit leaves the original open and a second PC can finish it after publication',async()=>{
+  const first=await pc('firstPC'),editedTitle=source.title+' (нова редакція)';
+  await card(teacherPage,source.id).locator('[data-action="edit-test"]').click();
+  await teacherPage.locator('[data-draft="title"]').fill(editedTitle);
+  const replacePath='/api/instructor/tests/'+source.id+'/replace';
+  await teacherPage.locator('[data-action="cloud-draft"]').click();
+  const resumeEditor=teacherPage.locator('.unfinished-work [data-action="edit-draft"]');
+  await resumeEditor.waitFor();
+  assert.equal(calls.filter(c=>c.path===replacePath).length,0);
+  const draft=api('GET','/api/account-state/document',teacher.token,{key:'test-draft'}).document.value;
+  assert.equal(draft.title,editedTitle);assert.equal(String(draft.replacesId),String(source.id));
+  await refresh(first);
+  await startButton(first,source.id).click();
+  await modal(first).locator('button.primary').click();
+  await first.locator('.runner').waitFor();
+  const save=first.waitForResponse(r=>{
+   if(!r.url().endsWith('/rpc'))return false;
+   const req=r.request().postDataJSON();
+   return req.method==='POST'&&req.path==='/api/account-state/document'&&req.body?.key==='training'&&Object.keys(req.body.value?.answers||{}).length>0;
+  },{timeout:30000});
+  await first.getByText('Правильний варіант',{exact:true}).click();
+  await resumeEditor.click();
+  assert.equal(await teacherPage.locator('[data-draft="title"]').inputValue(),editedTitle);
+  await teacherPage.locator('[data-action="publish-test"]').click();
+  await teacherPage.locator('.test-card').filter({hasText:editedTitle}).first().waitFor();
+  assert.equal(calls.filter(c=>c.path===replacePath).length,1);
+  // Returning to the app requests immediate sync instead of waiting for its idle poll.
+  await first.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal((await (await save).json()).ok,true);
+  await first.context().close();
+  const second=await pc('secondPC');
+  await refresh(second);
+  assert.equal(await startButton(second,source.id).count(),0);
+  await second.locator('.nav [data-page="home"]').click();
+  await second.locator('.unfinished-work [data-action="resume"]').click();
+  assert.equal(await second.locator('[data-run-answer]:checked').count(),1);
+  await second.locator('[data-action="finish"]').click();
+  await modal(second).locator('button.primary').click();
+  await second.locator('.result-card').waitFor();
+  await second.locator('.result-card').filter({hasText:'100%'}).first().waitFor();
+  const results=api('GET','/api/my-results',noResult.token).results;
+  assert.equal(results.length,1);assert.equal(results[0].testTitle,source.title);assert.equal(results[0].score,100);
+ });
  assert.deepEqual(errors,[]);
  fs.mkdirSync(new URL('../verification/',import.meta.url),{recursive:true});
  const report={status:'passed',passed:checks.length,checks,productionRequests:0,browser:'actual app with synthetic native transport and Apps Script Sheets model'};
