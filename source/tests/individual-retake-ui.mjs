@@ -234,7 +234,11 @@ try{
   assert.equal(await startButton(second,source.id).count(),0);
   await second.locator('.nav [data-page="home"]').click();
   await second.locator('.unfinished-work [data-action="resume"]').click();
-  assert.equal(await second.locator('[data-run-answer]:checked').count(),1);
+  // Resume awaits the native clock before mounting the question and its controls.
+  await second.locator('.runner').waitFor();
+  const checked=second.locator('[data-run-answer]:checked');
+  assert.equal(await checked.count(),1);
+  assert.equal(await checked.getAttribute('data-run-answer'),String(source.questions[0].answers[0].id));
   await second.locator('[data-action="finish"]').click();
   await modal(second).locator('button.primary').click();
   await second.locator('.result-card').waitFor();
